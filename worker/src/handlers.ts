@@ -1,3 +1,4 @@
+import { CatalogError, ensureGame, itadSearch, ITAD_REF, steamLow, type Ctx } from "./catalog";
 import { formatBRL, likePattern, normalize, parseBRL } from "./logic";
 
 export interface Db {
@@ -10,7 +11,20 @@ const reply = (content: string) => ({
   data: { content, flags: EPHEMERAL, allowed_mentions: { parse: [] } },
 });
 
-async function resolveGame(db: Db, termo: string): Promise<{ game?: { id: number; nome: string }; erro?: string }> {
+export async function resolveGame(
+  db: Db,
+  termo: string,
+  ctx: Ctx = {},
+): Promise<{ game?: { id: number; nome: string }; erro?: string }> {
+  const ref = ITAD_REF.exec(termo);
+  if (ref) {
+    try {
+      return { game: await ensureGame(db, ctx, ref[1].toLowerCase()) };
+    } catch (e) {
+      if (e instanceof CatalogError) return { erro: e.message };
+      throw e;
+    }
+  }
   const rows = await db.query(
     "SELECT id, nome FROM games WHERE nome_norm LIKE $1 ESCAPE '\\' ORDER BY nome LIMIT 5",
     [likePattern(termo)],
@@ -29,14 +43,15 @@ function opt(it: any, name: string): string | undefined {
 
 const userId = (it: any): string => String(it.member?.user?.id ?? it.user?.id ?? "");
 
-export async function acompanhar(db: Db, it: any, maxWatches = 25) {
+export async function acompanhar(db: Db, it: any, maxWatches = 10, ctx: Ctx = {}, maxTracked = 100) {
   const uid = userId(it);
   if (!uid) return reply("Não consegui identificar você.");
   const termo = (opt(it, "jogo") ?? "").trim();
   if (!termo) return reply("Informe o nome do jogo.");
   let alvo: number | null = null;
-  const precoTxt = opt(it, "preco");
-  if (precoTxt) {
+  const precoTxt = opt(it, "preco")?.trim();
+  // "qualquer", "queda" ou "-" = sem preço-alvo (avisa em qualquer queda). Ajuda quem não consegue deixar o campo vazio.
+  if (precoTxt && !QUALQUER.test(precoTxt)) {
     try {
       alvo = parseBRL(precoTxt);
     } catch {
@@ -44,7 +59,7 @@ export async function acompanhar(db: Db, it: any, maxWatches = 25) {
     }
     if (alvo <= 0) return reply("O preço-alvo deve ser maior que zero.");
   }
-  const { game, erro } = await resolveGame(db, termo);
+  const { game, erro } = await resolveGame(db, termo, ctx);
   if (!game) return reply(erro!);
 
   await db.query("INSERT INTO users(discord_id, criado_em) VALUES ($1, $2) ON CONFLICT DO NOTHING", [uid, new Date().toISOString()]);
@@ -52,6 +67,12 @@ export async function acompanhar(db: Db, it: any, maxWatches = 25) {
   if (existe.length === 0) {
     const [{ c }] = await db.query("SELECT COUNT(*)::int AS c FROM watches WHERE user_id=$1 AND ativo=1", [uid]);
     if (c >= maxWatches) return reply(`Limite de ${maxWatches} jogos acompanhados atingido.`);
+    // Limite do bot inteiro: só conta jogo que ninguém acompanha ainda (quem já é acompanhado não custa mais nada).
+    const alguem = await db.query("SELECT 1 FROM watches WHERE game_id=$1 AND ativo=1 LIMIT 1", [game.id]);
+    if (alguem.length === 0) {
+      const n = (await db.query("SELECT COUNT(DISTINCT game_id)::int AS n FROM watches WHERE ativo=1", []))[0]?.n ?? 0;
+      if (n >= maxTracked) return reply(`O bot já acompanha o máximo de ${maxTracked} jogos diferentes. Escolha um jogo que já esteja na lista.`);
+    }
   }
   await db.query(
     `INSERT INTO watches(user_id, game_id, alvo_centavos, ativo) VALUES ($1,$2,$3,1)
@@ -81,11 +102,150 @@ export async function lista(db: Db, it: any) {
 export async function remover(db: Db, it: any) {
   const uid = userId(it);
   const termo = (opt(it, "jogo") ?? "").trim();
-  if (!termo) return reply("Informe o nome do jogo.");
+  if (!termo) return menuRemover(db, uid);
   const { game, erro } = await resolveGame(db, termo);
   if (!game) return reply(erro!);
   const del = await db.query("DELETE FROM watches WHERE user_id=$1 AND game_id=$2 RETURNING id", [uid, game.id]);
   return reply(del.length ? `🗑️ **${game.nome}** removido da sua lista.` : `Você não acompanhava **${game.nome}**.`);
+}
+
+/** Sugestões enquanto o usuário digita (interação tipo 4 -> resposta tipo 8). Máximo de 25 opções. */
+export async function autocomplete(db: Db, it: any, ctx: Ctx = {}) {
+  const foco = (it.data?.options ?? []).find((o: any) => o.focused);
+  if (foco?.name === "preco") return autocompletePreco(db, it, ctx);
+  const termo = String(foco?.value ?? "").slice(0, 100);
+  const padrao = likePattern(termo);
+  // /remover sugere só o que o usuário acompanha; os demais sugerem o catálogo todo.
+  const rows =
+    it.data?.name === "remover"
+      ? await db.query(
+          `SELECT g.nome FROM watches w JOIN games g ON g.id = w.game_id
+           WHERE w.user_id=$1 AND w.ativo=1 AND g.nome_norm LIKE $2 ESCAPE '\\' ORDER BY g.nome LIMIT 25`,
+          [userId(it), padrao],
+        )
+      : await db.query("SELECT nome FROM games WHERE nome_norm LIKE $1 ESCAPE '\\' ORDER BY nome LIMIT 25", [padrao]);
+  const choices = rows.map((r) => ({ name: String(r.nome).slice(0, 100), value: String(r.nome).slice(0, 100) }));
+  // Completa com o catálogo do ITAD (jogos que ainda não estão no banco). Só a partir de 3 letras.
+  if (it.data?.name !== "remover" && termo.trim().length >= 3 && choices.length < 25) {
+    const jaTem = new Set(rows.map((r) => normalize(r.nome)));
+    for (const g of await itadSearch(ctx, termo)) {
+      if (choices.length >= 25) break;
+      if (jaTem.has(normalize(g.title))) continue;
+      choices.push({ name: g.title.slice(0, 100), value: `itad:${g.id}` });
+    }
+  }
+  return { type: 8, data: { choices } };
+}
+
+export const REMOVER_MENU = "remover_sel";
+
+/** /remover sem nome: mostra uma lista para marcar vários jogos de uma vez. */
+async function menuRemover(db: Db, uid: string) {
+  const rows = await db.query(
+    `SELECT g.id, g.nome FROM watches w JOIN games g ON g.id = w.game_id
+     WHERE w.user_id=$1 AND w.ativo=1 ORDER BY g.nome LIMIT 25`,
+    [uid],
+  );
+  if (rows.length === 0) return reply("Você não está acompanhando nenhum jogo.");
+  return {
+    type: 4,
+    data: {
+      content: "Marque os jogos que você quer parar de acompanhar:",
+      flags: EPHEMERAL,
+      components: [
+        {
+          type: 1,
+          components: [
+            {
+              type: 3,
+              custom_id: REMOVER_MENU,
+              placeholder: "Escolha um ou mais jogos",
+              min_values: 1,
+              max_values: rows.length,
+              options: rows.map((r) => ({ label: String(r.nome).slice(0, 100), value: String(r.id) })),
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+/** Resposta ao envio da lista do /remover (interação de componente). Só apaga o que é do próprio usuário. */
+export async function removerSelecao(db: Db, it: any) {
+  const uid = userId(it);
+  const ids = ((it.data?.values ?? []) as unknown[]).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 25);
+  if (!uid || ids.length === 0) return { type: 7, data: { content: "Nada selecionado.", components: [] } };
+  const del = await db.query(
+    `DELETE FROM watches w USING games g
+     WHERE w.game_id = g.id AND w.user_id=$1 AND w.game_id = ANY($2::int[]) RETURNING g.nome`,
+    [uid, ids],
+  );
+  const nomes = del.map((r) => `• ${r.nome}`).join("\n");
+  const content = del.length ? `🗑️ Removido(s) da sua lista:\n${nomes}` : "Esses jogos já não estavam na sua lista.";
+  return { type: 7, data: { content, components: [], allowed_mentions: { parse: [] } } };
+}
+
+const cortar = (t: string) => (t.length > 100 ? t.slice(0, 99) + "…" : t);
+const valorTxt = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")}`;
+const QUALQUER = /^(qualquer( queda)?|queda|-)$/i;
+
+/** Sugestões do campo "preco": mostram o preço atual da Steam e o menor já registrado do jogo escolhido. */
+async function autocompletePreco(db: Db, it: any, ctx: Ctx) {
+  const opts = it.data?.options ?? [];
+  const digitado = String(opts.find((o: any) => o.name === "preco")?.value ?? "").trim();
+  const jogoVal = String(opts.find((o: any) => o.name === "jogo")?.value ?? "").trim();
+  let jogoId: number | null = null;
+  let low: number | null = null;
+  try {
+    const ref = ITAD_REF.exec(jogoVal);
+    if (ref) {
+      const id = ref[1].toLowerCase();
+      const [g, l] = await Promise.all([ensureGame(db, ctx, id), steamLow(ctx, id)]);
+      jogoId = g.id;
+      low = l;
+    } else if (jogoVal) {
+      const g = (await db.query("SELECT id, itad_id FROM games WHERE nome_norm=$1", [normalize(jogoVal)]))[0];
+      jogoId = g?.id ?? null;
+      if (g?.itad_id) low = await steamLow(ctx, g.itad_id);
+    }
+  } catch {
+    /* sem dados do jogo: fica só a opção genérica */
+  }
+  let atual: number | null = null;
+  let quando = "";
+  if (jogoId !== null) {
+    const p = (await db.query(
+      "SELECT preco_centavos, coletado_em FROM prices WHERE game_id=$1 AND store_id='steam' ORDER BY coletado_em DESC, id DESC LIMIT 1",
+      [jogoId],
+    ))[0];
+    if (p) {
+      atual = p.preco_centavos;
+      const d = new Date(p.coletado_em);
+      const hoje = d.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
+      quando = hoje ? "hoje" : `em ${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    }
+  }
+  const info = [atual !== null ? `Steam ${quando}: ${formatBRL(atual)}` : "", low !== null ? `menor já visto: ${formatBRL(low)}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+  const choices: { name: string; value: string }[] = [];
+  if (digitado && !QUALQUER.test(digitado)) {
+    try {
+      choices.push({ name: cortar(`Avisar em ${formatBRL(parseBRL(digitado))}${info ? ` (${info})` : ""}`), value: digitado.slice(0, 100) });
+    } catch {
+      /* texto que ainda não é um valor: ignora */
+    }
+  }
+  choices.push({ name: cortar(`Qualquer queda${info ? ` (${info})` : ""}`), value: "qualquer" });
+  if (atual !== null) {
+    for (const pct of [10, 20, 30, 50]) {
+      const v = Math.floor((atual * (100 - pct)) / 100);
+      if (v > 0) choices.push({ name: `${pct}% abaixo: ${formatBRL(v)}`, value: valorTxt(v) });
+    }
+  }
+  if (low !== null && (atual === null || low < atual)) choices.push({ name: `Menor preço já registrado: ${formatBRL(low)}`, value: valorTxt(low) });
+  return { type: 8, data: { choices } };
 }
 
 const LOJAS: Record<string, string> = { steam: "Steam", epic: "Epic Games", nuuvem: "Nuuvem" };

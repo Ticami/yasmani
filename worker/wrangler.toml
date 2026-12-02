@@ -1,4 +1,13 @@
 name = "monitor-precos-jogos"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
-# Segredos (não ficam aqui): wrangler secret put DISCORD_PUBLIC_KEY / DATABASE_URL
+workers_dev = true       # URL pública https://<nome>.<conta>.workers.dev (o Discord chama por ela)
+preview_urls = false     # sem URLs de pré-visualização por versão
+# Segredos (não ficam aqui): wrangler secret put DISCORD_PUBLIC_KEY / DATABASE_URL / ITAD_API_KEY / DISCORD_BOT_TOKEN
+
+# Configuração não secreta. O ID do servidor é público; o bot só responde nele.
+[vars]
+ALLOWED_GUILD_ID = "819310396069380128"
+DISCORD_APP_ID = "1577785117756358729"   # público; é também o id do usuário do bot
+MAX_WATCHES_PER_USER = "10"   # jogos por pessoa
+MAX_TRACKED_GAMES = "100"     # jogos diferentes no bot inteiro

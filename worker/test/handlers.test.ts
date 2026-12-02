@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acompanhar, lista, lojas, remover, type Db } from "../src/handlers";
+import { acompanhar, autocomplete, lista, lojas, remover, removerSelecao, type Db } from "../src/handlers";
 import { parseBRL } from "../src/logic";
 
 const cmd = (name: string, opts: Record<string, string> = {}) => ({
@@ -33,6 +33,30 @@ describe("parseBRL", () => {
   });
 });
 
+describe("autocomplete", () => {
+  const foco = (name: string, value: string) => ({
+    type: 4,
+    member: { user: { id: "42" } },
+    data: { name, options: [{ name: "jogo", value, type: 3, focused: true }] },
+  });
+  it("sugere jogos do catálogo, normalizando o que foi digitado", async () => {
+    const { db, calls } = fakeDb({ "FROM games": [{ nome: "Hollow Knight" }, { nome: "Hollow Knight: Silksong" }] });
+    const r = await autocomplete(db, foco("acompanhar", "HÓLLOW"));
+    expect(r.type).toBe(8);
+    expect(r.data.choices).toEqual([
+      { name: "Hollow Knight", value: "Hollow Knight" },
+      { name: "Hollow Knight: Silksong", value: "Hollow Knight: Silksong" },
+    ]);
+    expect(calls[0].params).toEqual(["%hollow%"]);
+  });
+  it("/remover sugere só o que o usuário acompanha", async () => {
+    const { db, calls } = fakeDb({ "FROM watches": [{ nome: "Celeste" }] });
+    const r = await autocomplete(db, foco("remover", "cel"));
+    expect(r.data.choices).toEqual([{ name: "Celeste", value: "Celeste" }]);
+    expect(calls[0].params).toEqual(["42", "%cel%"]);
+  });
+});
+
 describe("/acompanhar", () => {
   const jogo = [{ id: 7, nome: "Hollow Knight" }];
   it("grava a watch com alvo em centavos e mostra o preço atual", async () => {
@@ -47,10 +71,23 @@ describe("/acompanhar", () => {
     expect(msg(await acompanhar(db, cmd("acompanhar", { jogo: "hollow" })))).toContain("qualquer queda");
     expect(calls.find((c) => c.text.includes("INSERT INTO watches"))!.params[2]).toBeNull();
   });
+  it("'qualquer' no preço vale como qualquer queda", async () => {
+    const { db, calls } = fakeDb({ "FROM games": jogo, "COUNT(*)": [{ c: 0 }] });
+    expect(msg(await acompanhar(db, cmd("acompanhar", { jogo: "hollow", preco: "Qualquer" })))).toContain("qualquer queda");
+    expect(calls.find((c) => c.text.includes("INSERT INTO watches"))!.params[2]).toBeNull();
+  });
   it("respeita o limite", async () => {
     const { db, calls } = fakeDb({ "FROM games": jogo, "COUNT(*)": [{ c: 25 }] });
-    expect(msg(await acompanhar(db, cmd("acompanhar", { jogo: "hollow" })))).toContain("Limite de 25");
+    expect(msg(await acompanhar(db, cmd("acompanhar", { jogo: "hollow" })))).toContain("Limite de 10");
     expect(calls.some((c) => c.text.includes("INSERT INTO watches"))).toBe(false);
+  });
+  it("respeita o limite de jogos do bot, mas deixa entrar em jogo que já é acompanhado", async () => {
+    const cheio = { "FROM games": jogo, "COUNT(*)": [{ c: 0 }], "COUNT(DISTINCT": [{ n: 100 }] };
+    const novo = fakeDb(cheio);
+    expect(msg(await acompanhar(novo.db, cmd("acompanhar", { jogo: "hollow" })))).toContain("máximo de 100");
+    expect(novo.calls.some((c) => c.text.includes("INSERT INTO watches"))).toBe(false);
+    const comum = fakeDb({ ...cheio, "SELECT 1 FROM watches": [{ "?column?": 1 }] });
+    expect(msg(await acompanhar(comum.db, cmd("acompanhar", { jogo: "hollow" })))).toContain("Acompanhando");
   });
   it("atualizar jogo existente não conta no limite", async () => {
     const { db } = fakeDb({ "FROM games": jogo, "FROM watches WHERE": [{ id: 1 }], "COUNT(*)": [{ c: 25 }] });
@@ -105,5 +142,28 @@ describe("/lojas", () => {
     const { db, calls } = fakeDb({});
     expect(msg(await lojas(db, bools({ steam: false })))).toContain("pelo menos uma");
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("/remover em lote", () => {
+  it("sem nome mostra lista para marcar vários", async () => {
+    const { db } = fakeDb({ "JOIN games": [{ id: 1, nome: "Celeste" }, { id: 2, nome: "Hades" }] });
+    const r: any = await remover(db, cmd("remover"));
+    const menu = r.data.components[0].components[0];
+    expect(menu.max_values).toBe(2);
+    expect(menu.options).toEqual([{ label: "Celeste", value: "1" }, { label: "Hades", value: "2" }]);
+    expect(r.data.flags).toBe(64);
+  });
+  it("sem nada acompanhado avisa", async () => {
+    const { db } = fakeDb({});
+    expect(msg(await remover(db, cmd("remover")))).toContain("não está acompanhando");
+  });
+  it("apaga só do usuário que clicou e ignora valores inválidos", async () => {
+    const { db, calls } = fakeDb({ "DELETE FROM watches": [{ nome: "Celeste" }, { nome: "Hades" }] });
+    const r: any = await removerSelecao(db, { type: 3, member: { user: { id: "42" } }, data: { custom_id: "remover_sel", values: ["1", "2", "x", "-3"] } });
+    expect(calls[0].params).toEqual(["42", [1, 2]]);
+    expect(r.type).toBe(7);
+    expect(r.data.content).toContain("Celeste");
+    expect(r.data.components).toEqual([]);
   });
 });
