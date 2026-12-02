@@ -83,7 +83,9 @@ export async function acompanhar(db: Db, it: any, maxWatches = 10, ctx: Ctx = {}
     "SELECT preco_centavos FROM prices WHERE game_id=$1 AND store_id='steam' ORDER BY coletado_em DESC, id DESC LIMIT 1",
     [game.id],
   );
-  const preco = atual[0] ? ` Preço atual na Steam: ${formatBRL(atual[0].preco_centavos)}.` : "";
+  const preco = atual[0]
+    ? ` Preço atual na Steam: ${formatBRL(atual[0].preco_centavos)}.`
+    : " Os preços aparecem na próxima coleta (até 30 minutos).";
   const regra = alvo === null ? "qualquer queda de preço" : `preço ≤ ${formatBRL(alvo)}`;
   return reply(`✅ Acompanhando **${game.nome}** (${regra}).${preco}`);
 }

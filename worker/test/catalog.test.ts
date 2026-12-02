@@ -71,9 +71,21 @@ describe("ensureGame", () => {
     const { db } = fakeDb({ "WHERE itad_id": [{ id: 3, nome: "Celeste" }] });
     expect(await ensureGame(db, { itadKey: "k", fetch: fakeFetch({}) }, ID)).toEqual({ id: 3, nome: "Celeste" });
   });
-  it("jogo fora da Steam dá mensagem clara", async () => {
+  it("jogo fora da Steam é cadastrado pelo ITAD, sem preço até a próxima coleta", async () => {
+    const { db, calls } = fakeDb({ "INSERT INTO games": [{ id: 4, nome: "Exclusivo Epic" }] });
+    const rotas = {
+      "/lookup/shop/61/id/v1": { [ID]: null },
+      "/games/info/v2": { id: ID, title: "Exclusivo Epic", type: "game", assets: { banner400: "https://x/b.jpg" } },
+    };
+    expect(await ensureGame(db, ctx(rotas), ID)).toEqual({ id: 4, nome: "Exclusivo Epic" });
+    const ins = calls.find((c) => c.text.includes("INSERT INTO games"))!;
+    expect(ins.params).toEqual(["Exclusivo Epic", "exclusivo epic", ID, "https://x/b.jpg"]);
+    expect(calls.some((c) => c.text.includes("INSERT INTO prices"))).toBe(false);
+  });
+  it("fora da Steam e não sendo jogo (DLC) é recusado", async () => {
     const { db } = fakeDb({});
-    await expect(ensureGame(db, ctx({ "/lookup/shop/61/id/v1": { [ID]: null } }), ID)).rejects.toThrow(/Steam/);
+    const rotas = { "/lookup/shop/61/id/v1": { [ID]: null }, "/games/info/v2": { id: ID, title: "x", type: "dlc", assets: {} } };
+    await expect(ensureGame(db, ctx(rotas), ID)).rejects.toThrow(CatalogError);
   });
 });
 

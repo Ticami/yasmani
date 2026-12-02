@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from . import db
-from .collector import collect_itad, collect_steam, tracked_games
+from .collector import collect_itad, collect_steam, tracked_game_ids, tracked_games
 from .itad import ItadClient, ItadError
 from .money import format_brl
 from .notify import dispatch_pending
@@ -33,11 +33,11 @@ def main(argv=None) -> None:
     if args.cmd == "coletar":
         jogos = tracked_games(conn)  # só jogos com acompanhamento ativo
         print(collect_steam(conn, jogos))
-        app_ids = {j["steam_app_id"] for j in jogos}
+        game_ids = tracked_game_ids(conn)
         chave = os.environ.get("ITAD_API_KEY")
         if chave:
             try:
-                print(collect_itad(conn, ItadClient(chave), app_ids))
+                print(collect_itad(conn, ItadClient(chave), game_ids))
             except ItadError as exc:  # fonte fora do ar não derruba a Steam
                 logging.getLogger("monitor").error("itad_erro %s", exc)
         else:

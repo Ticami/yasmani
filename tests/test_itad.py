@@ -95,18 +95,37 @@ def test_coleta_itad_grava_alerta_e_respeita_loja(tmp_path):
 
 
 def test_so_coleta_jogos_acompanhados(tmp_path):
-    from monitor.collector import tracked_games
+    from monitor.collector import tracked_game_ids, tracked_games
     conn = db.connect(f"sqlite:///{tmp_path}/t.db")
     g1 = db.upsert_game(conn, "Fixo", 1)
     watches.add_watch(conn, "u2", g1, 500)
     g2 = db.upsert_game(conn, "Acompanhado", 2)
-    db.upsert_game(conn, "Ninguem quer", 3)
     watches.add_watch(conn, "u1", g2, 1000)
-    apps = {j["steam_app_id"] for j in tracked_games(conn)}
-    assert apps == {1, 2}
+    g3 = db.upsert_game(conn, "Ninguem quer", 3)
+    assert {j["steam_app_id"] for j in tracked_games(conn)} == {1, 2}
+    ids = tracked_game_ids(conn)
+    assert ids == {g1, g2}
     http = FakeHttp({("GET", "/service/shops/v1"): Resp(SHOPS),
                      ("POST", "/lookup/id/shop/61/v1"): Resp({"app/1": "g1", "app/2": "g2"}),
                      ("POST", "/games/prices/v3"): Resp([])})
-    collect_itad(conn, ItadClient("k", http=http), apps)
-    assert conn.execute("SELECT itad_id FROM games WHERE steam_app_id=3").fetchone()[0] is None
-    assert http.calls[1][3] == ["app/1", "app/2"] or sorted(http.calls[1][3]) == ["app/1", "app/2"]
+    collect_itad(conn, ItadClient("k", http=http), ids)
+    assert conn.execute("SELECT itad_id FROM games WHERE id=?", (g3,)).fetchone()[0] is None
+    assert sorted(http.calls[1][3]) == ["app/1", "app/2"]
+
+
+def test_jogo_sem_steam_so_com_itad_e_coletado_em_epic_e_nuuvem(tmp_path):
+    from monitor.collector import tracked_game_ids
+    conn = db.connect(f"sqlite:///{tmp_path}/t.db")
+    cur = conn.execute("INSERT INTO games(nome, nome_norm, steam_app_id, itad_id) VALUES (?,?,NULL,?) RETURNING id",
+                       ("Exclusivo Epic", "exclusivo epic", "gx"))
+    gid = cur.fetchone()["id"]
+    conn.commit()
+    watches.add_watch(conn, "u1", gid, 3000)
+    http = FakeHttp({("GET", "/service/shops/v1"): Resp(SHOPS),
+                     ("POST", "/games/prices/v3"): [Resp([{"id": "gx", "deals": [deal(16, 40.00)]}]),
+                                                    Resp([{"id": "gx", "deals": [deal(16, 25.00, 37)]}])]})
+    c = ItadClient("k", http=http)
+    assert collect_itad(conn, c, tracked_game_ids(conn))["alertas"] == 0
+    assert collect_itad(conn, c, tracked_game_ids(conn))["alertas"] == 1       # 40,00 -> 25,00 cruza o alvo de 30,00
+    assert db.last_price(conn, gid, "epic")["preco_centavos"] == 2500
+    assert not any("lookup" in call[1] for call in http.calls)                 # sem Steam: nada a procurar no lookup

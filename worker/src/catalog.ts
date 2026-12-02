@@ -56,6 +56,31 @@ export function parseAppDetails(appId: number, json: any): SteamGame {
 
 const INDISPONIVEL = "Não consegui consultar o catálogo agora. Tente de novo em instantes.";
 
+/** Jogo que não existe na Steam (ex.: exclusivo da Epic): cadastra pelo ITAD. O preço chega na próxima coleta. */
+async function cadastrarSemSteam(db: Db, ctx: Ctx, itadId: string): Promise<{ id: number; nome: string }> {
+  const f = ctx.fetch ?? fetch;
+  let info: any;
+  try {
+    const r = await f(`${ITAD}/games/info/v2?id=${encodeURIComponent(itadId)}`, {
+      headers: { "ITAD-API-Key": ctx.itadKey! },
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!r.ok) throw new Error(`itad ${r.status}`);
+    info = await r.json();
+  } catch {
+    throw new CatalogError(INDISPONIVEL);
+  }
+  if (info?.type !== "game" || !info.title) throw new CatalogError("Só acompanho jogos (não DLC, trilhas ou softwares).");
+  const nome = String(info.title).slice(0, 200);
+  const assets = info.assets ?? {};
+  const capa = assets.banner600 ?? assets.banner400 ?? assets.boxart ?? null;
+  const [jogo] = await db.query(
+    "INSERT INTO games(nome, nome_norm, steam_app_id, itad_id, capa_url) VALUES ($1,$2,NULL,$3,$4) RETURNING id, nome",
+    [nome, normalize(nome), itadId, capa],
+  );
+  return jogo;
+}
+
 /**
  * Garante que o jogo escolhido na sugestão exista no banco (com o primeiro preço da Steam) e devolve {id, nome}.
  * O nome vem sempre da Steam, nunca do texto que o usuário enviou.
@@ -81,7 +106,7 @@ export async function ensureGame(db: Db, ctx: Ctx, itadId: string): Promise<{ id
   } catch {
     throw new CatalogError(INDISPONIVEL);
   }
-  if (!appId) throw new CatalogError("Esse jogo não está na Steam. Por enquanto só acompanho jogos da Steam.");
+  if (!appId) return cadastrarSemSteam(db, ctx, itadId);
 
   const porApp = await db.query("SELECT id, nome FROM games WHERE steam_app_id=$1", [appId]);
   if (porApp[0]) {

@@ -115,7 +115,7 @@ Os testes cobrem comparação em centavos, cruzamento do alvo, anti-spam, coleta
 - **Steam:** endpoint público (não oficial) `appdetails` com `cc=br`, com retentativas de espera crescente.
 - **Epic e Nuuvem:** API oficial do IsThereAnyDeal, com `country=BR` e sem cupons.
 - Nenhum bloqueio anti-bot é contornado: se uma loja bloquear, ela fica de fora.
-- Só jogos da Steam podem ser acompanhados por enquanto; jogos exclusivos de outras lojas ainda não.
+- Jogos que não existem na Steam (exclusivos da Epic ou da Nuuvem) também podem ser acompanhados; o primeiro preço deles chega na coleta seguinte (até 30 minutos).
 - O "menor já visto" nos alertas vem do histórico que o bot gravou, então num jogo recém-adicionado ele é igual ao preço atual.
 
 ## Segurança
