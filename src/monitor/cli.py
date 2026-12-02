@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from . import db
-from .collector import collect_itad, collect_steam, tracked_game_ids, tracked_games
+from .collector import collect_itad, collect_steam, create_standing_alerts, tracked_game_ids, tracked_games
 from .itad import ItadClient, ItadError
 from .money import format_brl
 from .notify import dispatch_pending
@@ -42,6 +42,7 @@ def main(argv=None) -> None:
                 logging.getLogger("monitor").error("itad_erro %s", exc)
         else:
             logging.getLogger("monitor").info("ITAD_API_KEY ausente: Epic e Nuuvem não coletadas")
+        print({"alertas_de_estado": create_standing_alerts(conn)})
     elif args.cmd == "enviar":
         print(dispatch_pending(conn))
     else:

@@ -51,7 +51,7 @@ COR = 0x00D68F  # verde-água da identidade do bot
 
 
 def build_embed(nome: str, store_id: str, atual: int, anterior: int | None, desconto: int, menor: int | None,
-                capa: str | None, app_id: int | None) -> dict:
+                capa: str | None, app_id: int | None, url: str | None = None) -> dict:
     """Cartão do alerta: capa do jogo, preço novo, preço de antes, desconto e menor preço já visto."""
     loja = db.STORES.get(store_id, store_id)
     agora = f"**{format_brl(atual)}**" + (f"  `-{desconto}%`" if desconto else "")
@@ -74,6 +74,8 @@ def build_embed(nome: str, store_id: str, atual: int, anterior: int | None, desc
     }
     if store_id == "steam" and app_id:
         embed["url"] = f"https://store.steampowered.com/app/{app_id}"
+    elif url:
+        embed["url"] = url
     if capa:
         embed["image"] = {"url": capa}
     return embed
@@ -87,6 +89,11 @@ def _historico(conn, game_id: int, store_id: str) -> tuple[int | None, int | Non
     menor = conn.execute("SELECT MIN(preco_centavos) AS m FROM prices WHERE game_id=? AND store_id=?",
                          (game_id, store_id)).fetchone()["m"]
     return anterior, menor
+
+
+def _link(conn, game_id: int, store_id: str) -> str | None:
+    row = conn.execute("SELECT url FROM game_links WHERE game_id=? AND store_id=?", (game_id, store_id)).fetchone()
+    return row["url"] if row else None
 
 
 def _desconto(conn, game_id: int, store_id: str) -> int:
@@ -118,7 +125,7 @@ def dispatch_pending(conn, send=send_dm, post=post_channel) -> dict:
         m0 = membros[0]
         anterior, menor = _historico(conn, m0["game_id"], store_id)
         embed = build_embed(nome, store_id, preco, anterior, _desconto(conn, m0["game_id"], store_id), menor,
-                            m0["capa_url"], m0["steam_app_id"])
+                            m0["capa_url"], m0["steam_app_id"], _link(conn, m0["game_id"], store_id))
         if canal:
             users = list(dict.fromkeys(m["user_id"] for m in membros))
             try:

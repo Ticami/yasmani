@@ -92,6 +92,8 @@ def test_coleta_itad_grava_alerta_e_respeita_loja(tmp_path):
     assert collect_itad(conn, c)["alertas"] == 1           # 40,00 -> 22,50 cruza o alvo de 25,00
     ultimo = db.last_price(conn, g, "epic")
     assert (ultimo["preco_centavos"], ultimo["fonte"]) == (2250, "itad")
+    link = conn.execute("SELECT url FROM game_links WHERE game_id=? AND store_id='epic'", (g,)).fetchone()
+    assert link["url"] == "https://loja/x"                 # link da loja guardado para a lista e o cartão
 
 
 def test_so_coleta_jogos_acompanhados(tmp_path):

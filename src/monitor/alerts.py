@@ -10,10 +10,11 @@ def crossed_target(anterior: int | None, atual: int, alvo: int | None) -> bool:
     """Dispara quando o preço CRUZA o alvo (antes > alvo, agora <= alvo).
 
     Sem alvo (None) vale 'qualquer queda': atual < anterior.
-    Sem preço anterior (primeira coleta) não há cruzamento.
+    Sem preço anterior (a loja acabou de aparecer): avisa se o preço já está no alvo, porque quem acompanha
+    quer saber de qualquer loja que tenha um preço bom; sem alvo não há como saber se foi queda.
     """
     if anterior is None:
-        return False
+        return alvo is not None and atual <= alvo
     if alvo is None:
         return atual < anterior
     return anterior > alvo and atual <= alvo

@@ -93,28 +93,36 @@ export async function acompanhar(db: Db, it: any, maxWatches = 10, ctx: Ctx = {}
 const NOMES_LOJA: Record<string, string> = { steam: "Steam", epic: "Epic", nuuvem: "Nuuvem" };
 
 /** Lista com o preço de agora, o alvo e quanto (%) o preço ainda precisa cair para chegar nele. */
-export async function lista(db: Db, it: any) {
+export async function lista(db: Db, it: any, maxWatches = 10) {
   const uid = userId(it);
   const rows = await db.query(
-    `SELECT g.id, g.nome, w.alvo_centavos FROM watches w JOIN games g ON g.id = w.game_id
+    `SELECT g.id, g.nome, g.steam_app_id, w.alvo_centavos FROM watches w JOIN games g ON g.id = w.game_id
      WHERE w.user_id=$1 AND w.ativo=1 ORDER BY g.nome`,
     [uid],
   );
   if (rows.length === 0) return reply("Você não está acompanhando nenhum jogo. Use /acompanhar.");
-  const [precos, lojasUser] = await Promise.all([
+  const [precos, lojasUser, links] = await Promise.all([
     db.query(
       `SELECT DISTINCT ON (game_id, store_id) game_id, store_id, preco_centavos FROM prices
        WHERE game_id = ANY($1::int[]) ORDER BY game_id, store_id, coletado_em DESC, id DESC`,
       [rows.map((r) => r.id)],
     ),
     db.query("SELECT store_id FROM user_stores WHERE discord_id=$1", [uid]),
+    // Links das lojas (tabela criada pela coleta); se ainda não existir, a lista sai sem link.
+    db.query("SELECT game_id, store_id, url FROM game_links WHERE game_id = ANY($1::int[])", [rows.map((r) => r.id)]).catch(() => []),
   ]);
   const minhas = new Set<string>(lojasUser.length ? lojasUser.map((l) => l.store_id) : Object.keys(NOMES_LOJA));
   const linhas = rows.map((r) => {
     const melhor = precos
       .filter((p) => p.game_id === r.id && minhas.has(p.store_id))
       .sort((a, b) => a.preco_centavos - b.preco_centavos)[0];
-    const agora = melhor ? `${NOMES_LOJA[melhor.store_id] ?? melhor.store_id} ${formatBRL(melhor.preco_centavos)}` : null;
+    const texto = melhor ? `${NOMES_LOJA[melhor.store_id] ?? melhor.store_id} ${formatBRL(melhor.preco_centavos)}` : "";
+    const url = !melhor
+      ? null
+      : melhor.store_id === "steam" && r.steam_app_id
+        ? `https://store.steampowered.com/app/${r.steam_app_id}`
+        : (links.find((l) => l.game_id === r.id && l.store_id === melhor.store_id)?.url as string | undefined) ?? null;
+    const agora = url ? `[${texto}](${url.replace(/\)/g, "%29")})` : texto;
     const alvo = r.alvo_centavos as number | null;
     let detalhe: string;
     if (!melhor) detalhe = "sem preço ainda (aparece na próxima coleta)";
@@ -134,7 +142,7 @@ export async function lista(db: Db, it: any) {
       allowed_mentions: { parse: [] },
       embeds: [
         {
-          title: "📋 Seus jogos acompanhados",
+          title: `📋 Seus jogos acompanhados (${rows.length}/${maxWatches})`,
           description: linhas.join("\n\n").slice(0, 4000),
           color: 0x00d68f,
           footer: { text: "Mostra o menor preço entre as suas lojas (veja /lojas)" },

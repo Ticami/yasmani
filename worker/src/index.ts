@@ -130,7 +130,7 @@ export default {
       const maxJogos = Number(env.MAX_TRACKED_GAMES ?? 100) || 100;
       try {
         if (it.data?.name === "acompanhar") return json(await acompanhar(db, it, max, { itadKey: env.ITAD_API_KEY }, maxJogos));
-        if (it.data?.name === "lista") return json(await lista(db, it));
+        if (it.data?.name === "lista") return json(await lista(db, it, max));
         if (it.data?.name === "lojas") return json(await lojas(db, it));
         if (it.data?.name === "remover") return json(await remover(db, it));
       } catch (e) {

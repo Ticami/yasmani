@@ -115,8 +115,39 @@ def collect_itad(conn, client, game_ids: set[int] | None = None) -> dict:
     for p in client.prices(list(por_itad), shop_map, "BR"):
         gid = por_itad[p.itad_id]
         gravou, anterior = record_price(conn, gid, p.store_id, p.preco_centavos, p.desconto, "itad")
+        if p.url:
+            conn.execute(
+                "INSERT INTO game_links(game_id, store_id, url) VALUES (?,?,?) "
+                "ON CONFLICT (game_id, store_id) DO UPDATE SET url = excluded.url", (gid, p.store_id, p.url))
         stats["ok"] += 1
         stats["gravados"] += int(gravou)
         if gravou:
             stats["alertas"] += len(create_alerts(conn, gid, p.store_id, anterior, p.preco_centavos))
+    conn.commit()
     return stats
+
+
+def create_standing_alerts(conn, agora: datetime | None = None) -> int:
+    """Quem acompanha um jogo com alvo e ainda não foi avisado recebe o aviso se alguma das suas lojas JÁ está
+    no alvo (preço que existia antes de o acompanhamento começar, ou que só apareceu depois em outra loja)."""
+    agora = agora or datetime.now(timezone.utc)
+    total = 0
+    for w in conn.execute("SELECT * FROM watches WHERE ativo=1 AND alvo_centavos IS NOT NULL "
+                          "AND ultimo_alerta_em IS NULL").fetchall():
+        lojas = {r["store_id"] for r in conn.execute(
+            "SELECT store_id FROM user_stores WHERE discord_id=?", (w["user_id"],))} or set(db.STORES)
+        no_alvo = []
+        for loja in sorted(lojas):
+            ultimo = db.last_price(conn, w["game_id"], loja)
+            if ultimo and ultimo["preco_centavos"] <= w["alvo_centavos"]:
+                no_alvo.append((ultimo["preco_centavos"], loja))
+        if not no_alvo:
+            continue
+        preco, loja = min(no_alvo)
+        conn.execute("INSERT INTO alerts(watch_id, game_id, store_id, preco_centavos, criado_em) VALUES (?,?,?,?,?)",
+                     (w["id"], w["game_id"], loja, preco, agora.isoformat(timespec="seconds")))
+        conn.execute("UPDATE watches SET ultimo_alerta_em=?, ultimo_alerta_preco=? WHERE id=?",
+                     (agora.isoformat(timespec="seconds"), preco, w["id"]))
+        total += 1
+    conn.commit()
+    return total

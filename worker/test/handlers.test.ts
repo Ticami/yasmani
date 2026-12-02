@@ -118,13 +118,29 @@ describe("/lista e /remover", () => {
         { game_id: 3, store_id: "steam", preco_centavos: 4499 },
       ],
     });
-    const d = desc(await lista(db, cmd("lista")));
+    const r: any = await lista(db, cmd("lista"));
+    const d = desc(r);
+    expect(r.data.embeds[0].title).toBe("📋 Seus jogos acompanhados (4/10)");
     expect(d).toContain("**Hades**");
     expect(d).toContain("alvo **R$ 30,00** · precisa cair **50%** · agora Steam R$ 60,00");
     expect(d).toContain("qualquer queda · agora Steam R$ 20,00");
     expect(d).toContain("✅ já está no alvo · Steam R$ 44,99");
     expect(d).toContain("sem preço ainda");
     expect(calls[0].params).toEqual(["42"]);
+  });
+  it("coloca o link da loja onde o preço está mais barato", async () => {
+    const { db } = fakeDb({
+      "FROM watches w": [{ id: 1, nome: "Hades", steam_app_id: 1145360, alvo_centavos: 3000 }, { id: 2, nome: "Lies of P", steam_app_id: 5, alvo_centavos: 12495 }],
+      "FROM prices": [
+        { game_id: 1, store_id: "steam", preco_centavos: 2000 },
+        { game_id: 2, store_id: "steam", preco_centavos: 20000 },
+        { game_id: 2, store_id: "nuuvem", preco_centavos: 9990 },
+      ],
+      "FROM game_links": [{ game_id: 2, store_id: "nuuvem", url: "https://nuuvem.com/lies-of-p" }],
+    });
+    const d = desc(await lista(db, cmd("lista")));
+    expect(d).toContain("[Steam R$ 20,00](https://store.steampowered.com/app/1145360)");
+    expect(d).toContain("[Nuuvem R$ 99,90](https://nuuvem.com/lies-of-p)");
   });
   it("considera só as lojas escolhidas pelo usuário", async () => {
     const { db } = fakeDb({

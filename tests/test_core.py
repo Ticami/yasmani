@@ -60,7 +60,9 @@ def test_cruza_alvo():
     assert crossed_target(3000, 2000, 2000) is True      # passou a <= alvo
     assert crossed_target(3000, 2500, 2000) is False     # caiu mas ainda acima
     assert crossed_target(1500, 1400, 2000) is False     # já estava abaixo: não cruzou
-    assert crossed_target(None, 100, 2000) is False      # primeira coleta
+    assert crossed_target(None, 100, 2000) is True       # loja nova já no alvo: avisa
+    assert crossed_target(None, 3000, 2000) is False     # loja nova ainda acima do alvo
+    assert crossed_target(None, 100, None) is False      # sem alvo e sem anterior: não dá para saber se foi queda
     assert crossed_target(2001, 2000, 2000) is True      # fronteira em centavos
 
 
@@ -230,3 +232,18 @@ def test_alerta_leva_embed_com_historico_real(conn):
     dispatch_pending(conn, send=lambda u, m, e=None: enviados.append(e) or True)
     campos = {f["name"]: f["value"] for f in enviados[0]["fields"]}
     assert "R$ 60,00" in campos["📉 Antes"] and enviados[0]["image"]["url"] == "https://img/capa.jpg"
+
+
+def test_aviso_de_estado_quando_a_loja_ja_esta_no_alvo(conn):
+    from monitor.collector import create_standing_alerts
+    g = db.upsert_game(conn, "Lies of P", 1)
+    watches.add_watch(conn, "u1", g, 12495)
+    record_price(conn, g, "steam", 19990, 0, "t")
+    record_price(conn, g, "nuuvem", 9990, 50, "t")          # já abaixo do alvo, em outra loja
+    assert create_standing_alerts(conn) == 1
+    a = conn.execute("SELECT store_id, preco_centavos FROM alerts").fetchone()
+    assert (a["store_id"], a["preco_centavos"]) == ("nuuvem", 9990)
+    assert create_standing_alerts(conn) == 0                # só uma vez
+    watches.set_stores(conn, "u2", ["steam"])
+    watches.add_watch(conn, "u2", g, 12495)
+    assert create_standing_alerts(conn) == 0                # u2 só quer Steam, que está acima do alvo

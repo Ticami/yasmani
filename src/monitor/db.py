@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS watches (
   game_id INTEGER NOT NULL REFERENCES games(id), alvo_centavos INTEGER,
   ativo INTEGER NOT NULL DEFAULT 1, ultimo_alerta_em TEXT, ultimo_alerta_preco INTEGER,
   UNIQUE (user_id, game_id));
+CREATE TABLE IF NOT EXISTS game_links (
+  game_id INTEGER NOT NULL REFERENCES games(id), store_id TEXT NOT NULL, url TEXT NOT NULL,
+  PRIMARY KEY (game_id, store_id));
 CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS alerts (
   id INTEGER PRIMARY KEY, watch_id INTEGER REFERENCES watches(id) ON DELETE SET NULL,
