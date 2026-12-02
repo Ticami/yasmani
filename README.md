@@ -1,4 +1,4 @@
-# 🎮 Yasmani — Bot de alerta de preços de jogos via Discord
+# Yasmani — Bot de alerta de preços de jogos via Discord
 
 ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
