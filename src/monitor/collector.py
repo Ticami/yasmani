@@ -80,20 +80,34 @@ def collect_steam(conn, jogos: list[dict], fetch=fetch_price) -> dict:
     return stats
 
 
-def collect_itad(conn, client) -> dict:
-    """Epic e Nuuvem via ITAD. Falha do ITAD não afeta a coleta da Steam (o chamador captura ItadError)."""
+def tracked_games(conn) -> list[dict]:
+    """Jogos com acompanhamento ativo. Jogo que ninguém acompanha não é coletado (nada de custo à toa)."""
+    rows = conn.execute(
+        "SELECT DISTINCT g.steam_app_id FROM games g JOIN watches w ON w.game_id = g.id "
+        "WHERE w.ativo = 1 AND g.steam_app_id IS NOT NULL").fetchall()
+    return [{"steam_app_id": r["steam_app_id"]} for r in rows]
+
+
+def collect_itad(conn, client, app_ids: set[int] | None = None) -> dict:
+    """Epic e Nuuvem via ITAD. Falha do ITAD não afeta a coleta da Steam (o chamador captura ItadError).
+
+    app_ids limita a coleta a esses jogos (None = todos os do banco)."""
     stats = {"ok": 0, "gravados": 0, "alertas": 0, "sem_loja": 0}
     shop_map = client.shop_map("BR")
     if "nuuvem" not in shop_map.values():
         log.warning("itad_sem_nuuvem: a Nuuvem não apareceu na lista de lojas do ITAD para BR")
     stats["sem_loja"] = 2 - len(set(shop_map.values()))
     jogos = conn.execute("SELECT id, steam_app_id, itad_id FROM games WHERE steam_app_id IS NOT NULL").fetchall()
+    if app_ids is not None:
+        jogos = [j for j in jogos if j["steam_app_id"] in app_ids]
     faltam = [j["steam_app_id"] for j in jogos if not j["itad_id"]]
     if faltam:
         for app_id, itad_id in client.lookup_steam(faltam).items():
             conn.execute("UPDATE games SET itad_id=? WHERE steam_app_id=?", (itad_id, app_id))
         conn.commit()
-    por_itad = {r["itad_id"]: r["id"] for r in conn.execute("SELECT id, itad_id FROM games WHERE itad_id IS NOT NULL")}
+    por_itad = {r["itad_id"]: r["id"] for r in conn.execute(
+        "SELECT id, itad_id, steam_app_id FROM games WHERE itad_id IS NOT NULL")
+        if app_ids is None or r["steam_app_id"] in app_ids}
     for p in client.prices(list(por_itad), shop_map, "BR"):
         gid = por_itad[p.itad_id]
         gravou, anterior = record_price(conn, gid, p.store_id, p.preco_centavos, p.desconto, "itad")

@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS watches (
   game_id INTEGER NOT NULL REFERENCES games(id), alvo_centavos INTEGER,
   ativo INTEGER NOT NULL DEFAULT 1, ultimo_alerta_em TEXT, ultimo_alerta_preco INTEGER,
   UNIQUE (user_id, game_id));
+CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS alerts (
   id INTEGER PRIMARY KEY, watch_id INTEGER REFERENCES watches(id) ON DELETE SET NULL,
   game_id INTEGER NOT NULL, store_id TEXT NOT NULL, preco_centavos INTEGER NOT NULL,
@@ -115,3 +116,9 @@ def lowest_price(conn, game_id: int, store_id: str | None = None):
         sql += " AND store_id=?"
         args.append(store_id)
     return conn.execute(sql, args).fetchone()["m"]
+
+
+def get_config(conn, chave: str) -> str | None:
+    """Valor de configuração (ex.: canal_alertas, gravado pelo /configurar do Worker)."""
+    row = conn.execute("SELECT valor FROM config WHERE chave = ?", (chave,)).fetchone()
+    return row["valor"] if row else None

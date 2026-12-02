@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import os
 from pathlib import Path
 
 from . import db
-from .collector import collect_itad, collect_steam
+from .collector import collect_itad, collect_steam, tracked_games
 from .itad import ItadClient, ItadError
 from .money import format_brl
 from .notify import dispatch_pending
@@ -24,8 +23,7 @@ def main(argv=None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     p = argparse.ArgumentParser(prog="monitor")
     sub = p.add_subparsers(dest="cmd", required=True)
-    c = sub.add_parser("coletar", help="coleta preços da Steam")
-    c.add_argument("--jogos", default="data/games.json")
+    sub.add_parser("coletar", help="coleta preços dos jogos que alguém acompanha")
     sub.add_parser("enviar", help="envia alertas pendentes por DM")
     b = sub.add_parser("buscar", help="busca jogo por nome")
     b.add_argument("nome")
@@ -33,12 +31,13 @@ def main(argv=None) -> None:
 
     conn = db.connect(_db_url())
     if args.cmd == "coletar":
-        jogos = json.loads(Path(args.jogos).read_text(encoding="utf-8"))
+        jogos = tracked_games(conn)  # só jogos com acompanhamento ativo
         print(collect_steam(conn, jogos))
+        app_ids = {j["steam_app_id"] for j in jogos}
         chave = os.environ.get("ITAD_API_KEY")
         if chave:
             try:
-                print(collect_itad(conn, ItadClient(chave)))
+                print(collect_itad(conn, ItadClient(chave), app_ids))
             except ItadError as exc:  # fonte fora do ar não derruba a Steam
                 logging.getLogger("monitor").error("itad_erro %s", exc)
         else:

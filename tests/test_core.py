@@ -135,16 +135,16 @@ def test_coleta_gera_alerta_dm_e_antispam(conn):
     assert collect_steam(conn, jogos, fetch=lambda _: preco(2349))["alertas"] == 1   # cruzou
     assert collect_steam(conn, jogos, fetch=lambda _: preco(2349))["alertas"] == 0   # sem mudança
     enviados = []
-    assert dispatch_pending(conn, send=lambda u, m: enviados.append((u, m)) or True)["enviados"] == 1
+    assert dispatch_pending(conn, send=lambda u, m, e=None: enviados.append((u, m)) or True)["enviados"] == 1
     assert enviados[0][0] == "u1" and "R$ 23,49" in enviados[0][1]
-    assert dispatch_pending(conn, send=lambda u, m: True)["enviados"] == 0   # não reenvia
+    assert dispatch_pending(conn, send=lambda u, m, e=None: True)["enviados"] == 0   # não reenvia
 
 
 def test_dm_bloqueada_marca_entrega_falhou(conn):
     g = db.upsert_game(conn, "J", 1)
     watches.add_watch(conn, "u1", g, 2000)
     create_alerts(conn, g, "steam", 3000, 1000, T0)
-    assert dispatch_pending(conn, send=lambda u, m: False)["falhas"] == 1
+    assert dispatch_pending(conn, send=lambda u, m, e=None: False)["falhas"] == 1
     assert conn.execute("SELECT status FROM alerts").fetchone()["status"] == "entrega_falhou"
 
 
@@ -176,3 +176,57 @@ def test_pgconn_traduz_placeholders():
 
     db.PgConn(Raw()).execute("SELECT * FROM games WHERE id=? AND nome=?", (1, "x"))
     assert chamadas == [("SELECT * FROM games WHERE id=%s AND nome=%s", (1, "x"))]
+
+
+def test_alerta_no_canal_marca_todos_os_interessados_numa_mensagem(conn):
+    g = db.upsert_game(conn, "Balatro", 2379780)
+    watches.add_watch(conn, "u1", g, 5000)
+    watches.add_watch(conn, "u2", g, 5000)
+    create_alerts(conn, g, "steam", 6000, 4499, T0)
+    conn.execute("INSERT INTO config(chave, valor) VALUES ('canal_alertas', '999')")
+    conn.commit()
+    posts = []
+    dms = []
+    r = dispatch_pending(conn, send=lambda u, m, e=None: dms.append(u) or True,
+                         post=lambda c, msg, users, e=None: posts.append((c, msg, users)) or True)
+    assert r["enviados"] == 2 and dms == []
+    assert len(posts) == 1                                   # uma mensagem só, não uma por pessoa
+    canal, msg, users = posts[0][:3]
+    assert canal == "999" and "R$ 44,99" in msg and "<@u1>" in msg and "<@u2>" in msg
+    assert sorted(users) == ["u1", "u2"]                     # só eles podem ser marcados
+    assert conn.execute("SELECT COUNT(*) AS c FROM alerts WHERE status='enviado'").fetchone()["c"] == 2
+
+
+def test_canal_inacessivel_cai_para_dm(conn):
+    g = db.upsert_game(conn, "J", 1)
+    watches.add_watch(conn, "u1", g, 2000)
+    create_alerts(conn, g, "steam", 3000, 1000, T0)
+    conn.execute("INSERT INTO config(chave, valor) VALUES ('canal_alertas', '999')")
+    conn.commit()
+    dms = []
+    r = dispatch_pending(conn, send=lambda u, m, e=None: dms.append(u) or True, post=lambda c, m, u, e=None: False)
+    assert r["enviados"] == 1 and dms == ["u1"]
+
+
+def test_embed_tem_capa_preco_antes_e_menor_visto(conn):
+    from monitor.notify import build_embed
+    e = build_embed("Balatro", "steam", 4499, 6000, 25, 4499, "https://img/capa.jpg", 2379780)
+    campos = {f["name"]: f["value"] for f in e["fields"]}
+    assert e["image"]["url"] == "https://img/capa.jpg" and e["url"].endswith("/app/2379780")
+    assert "R$ 44,99" in campos["💰 Agora"] and "-25%" in campos["💰 Agora"]
+    assert "R$ 60,00" in campos["📉 Antes"]
+    assert "Menor preço já visto" in campos["📊 Menor já visto"]
+    sem = build_embed("X", "epic", 5000, None, 0, 4000, None, None)   # sem histórico, sem capa, loja sem link
+    assert "image" not in sem and "url" not in sem
+    assert {f["name"] for f in sem["fields"]} == {"💰 Agora", "🏪 Loja", "📊 Menor já visto"}
+
+
+def test_alerta_leva_embed_com_historico_real(conn):
+    g = db.upsert_game(conn, "Balatro", 2379780, "https://img/capa.jpg")
+    watches.add_watch(conn, "u1", g, 5000)
+    collect_steam(conn, [{"steam_app_id": 2379780}], fetch=lambda _: SteamPrice(2379780, "Balatro", 6000, 6000, 0, "BRL", "https://img/capa.jpg"))
+    collect_steam(conn, [{"steam_app_id": 2379780}], fetch=lambda _: SteamPrice(2379780, "Balatro", 4499, 6000, 25, "BRL", "https://img/capa.jpg"))
+    enviados = []
+    dispatch_pending(conn, send=lambda u, m, e=None: enviados.append(e) or True)
+    campos = {f["name"]: f["value"] for f in enviados[0]["fields"]}
+    assert "R$ 60,00" in campos["📉 Antes"] and enviados[0]["image"]["url"] == "https://img/capa.jpg"

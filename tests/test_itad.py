@@ -92,3 +92,21 @@ def test_coleta_itad_grava_alerta_e_respeita_loja(tmp_path):
     assert collect_itad(conn, c)["alertas"] == 1           # 40,00 -> 22,50 cruza o alvo de 25,00
     ultimo = db.last_price(conn, g, "epic")
     assert (ultimo["preco_centavos"], ultimo["fonte"]) == (2250, "itad")
+
+
+def test_so_coleta_jogos_acompanhados(tmp_path):
+    from monitor.collector import tracked_games
+    conn = db.connect(f"sqlite:///{tmp_path}/t.db")
+    g1 = db.upsert_game(conn, "Fixo", 1)
+    watches.add_watch(conn, "u2", g1, 500)
+    g2 = db.upsert_game(conn, "Acompanhado", 2)
+    db.upsert_game(conn, "Ninguem quer", 3)
+    watches.add_watch(conn, "u1", g2, 1000)
+    apps = {j["steam_app_id"] for j in tracked_games(conn)}
+    assert apps == {1, 2}
+    http = FakeHttp({("GET", "/service/shops/v1"): Resp(SHOPS),
+                     ("POST", "/lookup/id/shop/61/v1"): Resp({"app/1": "g1", "app/2": "g2"}),
+                     ("POST", "/games/prices/v3"): Resp([])})
+    collect_itad(conn, ItadClient("k", http=http), apps)
+    assert conn.execute("SELECT itad_id FROM games WHERE steam_app_id=3").fetchone()[0] is None
+    assert http.calls[1][3] == ["app/1", "app/2"] or sorted(http.calls[1][3]) == ["app/1", "app/2"]

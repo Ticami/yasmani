@@ -11,7 +11,7 @@ class WatchError(Exception):
 
 
 def max_watches() -> int:
-    return int(os.environ.get("MAX_WATCHES_PER_USER", "25"))
+    return int(os.environ.get("MAX_WATCHES_PER_USER", "10"))
 
 
 def ensure_user(conn, discord_id: str) -> None:
