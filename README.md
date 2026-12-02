@@ -1,4 +1,4 @@
-# 🎮 Monitor de Preços de Jogos — um bot de Discord que avisa quando o jogo chega no preço
+# 🎮 Yasmani — Bot de alerta de preços de jogos via Discord
 
 ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
@@ -6,7 +6,11 @@
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-F38020?logo=cloudflare&logoColor=white)
 ![pytest](https://img.shields.io/badge/pytest-0A9EDC?logo=pytest&logoColor=white)
 
-Você diz quanto quer pagar num jogo e o bot acompanha a **Steam, a Epic e a Nuuvem** em **reais**. Quando o preço cai até o valor que você escolheu, ele publica um aviso num canal do servidor e **marca só quem pediu**. Feito para um grupo de amigos, rodando de graça.
+**Yasmani** é um bot de Discord. Você diz quanto quer pagar num jogo e o bot acompanha a **Steam, a Epic e a Nuuvem** em **reais**. Quando o preço cai até o valor que você escolheu, ele publica um aviso num canal do servidor e **marca só quem pediu**. Feito para um grupo de amigos, rodando de graça.
+
+| Aviso no canal de promoções | Comandos |
+|---|---|
+| ![Alerta de preço do Balatro com capa, preço, desconto e menor já visto](docs/alerta.png) | ![Lista de comandos do Yasmani](docs/comandos.png) |
 
 ## Funcionalidades
 

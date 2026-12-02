@@ -5,7 +5,7 @@ Correções de segurança são aplicadas na versão mais recente (e na branch pr
 
 ## Como relatar uma vulnerabilidade
 Relate **em particular** pelo GitHub:
-[Relatar uma vulnerabilidade](https://github.com/Ticami/monitor-precos-jogos/security/advisories/new) (ative o *Private vulnerability
+[Relatar uma vulnerabilidade](https://github.com/Ticami/yasmani/security/advisories/new) (ative o *Private vulnerability
 reporting* nas configurações do repositório se o link não funcionar). Não abra issues públicas para vulnerabilidades ainda não divulgadas.
 
 Inclua os passos para reproduzir, o impacto e, se tiver, uma sugestão de correção. Você pode esperar uma resposta em alguns dias.
