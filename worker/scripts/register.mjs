@@ -18,6 +18,15 @@ const commands = [
   },
   { name: "lista", description: "Mostra os jogos que você acompanha" },
   {
+    name: "lojas",
+    description: "Escolhe de quais lojas receber alertas (sem opções, mostra a atual)",
+    options: [
+      { type: 5, name: "steam", description: "Steam", required: false },
+      { type: 5, name: "epic", description: "Epic Games", required: false },
+      { type: 5, name: "nuuvem", description: "Nuuvem", required: false },
+    ],
+  },
+  {
     name: "remover",
     description: "Para de acompanhar um jogo",
     options: [{ type: 3, name: "jogo", description: "Nome do jogo", required: true, max_length: 100 }],

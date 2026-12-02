@@ -7,7 +7,7 @@ Acompanha preços de jogos em **reais** e avisa por DM quando o preço cruza o v
 | Fase | Status |
 |---|---|
 | 0 — coleta Steam (BRL, 20 jogos), SQLite, busca por nome | ✅ funcionando |
-| 1 — regras de `/acompanhar`, `/lista`, `/remover`, `/lojas`, alerta com cruzamento + anti-spam, envio de DM | ✅ lógica e testes; Worker com `/buscar`, `/acompanhar`, `/lista` e `/remover` (`/lojas` ainda sem handler) |
+| 1 — regras de `/acompanhar`, `/lista`, `/remover`, `/lojas`, alerta com cruzamento + anti-spam, envio de DM | ✅ lógica e testes; Worker com `/buscar`, `/acompanhar`, `/lista` e `/remover` e `/lojas` |
 | Postgres (Neon/Supabase) | ✅ suportado via `DATABASE_URL=postgresql://...`; ⚠️ ainda não testado contra um Postgres real (só a tradução de SQL tem teste) |
 | Epic e Nuuvem | ❌ pendente: via IsThereAnyDeal (chave gratuita), sem scraping |
 | Fases 2–5 (servidor, site, Docker, deploy) | ❌ não iniciadas |
@@ -49,7 +49,7 @@ Steam: endpoint público não oficial `appdetails` com `cc=br`, com retentativa 
 
 ## Comandos slash (Cloudflare Worker)
 
-Em `worker/` (TypeScript). Hoje: `/buscar`, `/acompanhar`, `/lista`, `/remover`. Cada requisição tem a assinatura Ed25519 verificada.
+Em `worker/` (TypeScript). Hoje: `/buscar`, `/acompanhar`, `/lista`, `/remover`, `/lojas`. Cada requisição tem a assinatura Ed25519 verificada.
 
 ```powershell
 cd worker

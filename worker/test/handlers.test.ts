@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acompanhar, lista, remover, type Db } from "../src/handlers";
+import { acompanhar, lista, lojas, remover, type Db } from "../src/handlers";
 import { parseBRL } from "../src/logic";
 
 const cmd = (name: string, opts: Record<string, string> = {}) => ({
@@ -84,5 +84,26 @@ describe("/lista e /remover", () => {
     const jogos = { "FROM games": [{ id: 7, nome: "Hades" }] };
     expect(msg(await remover(fakeDb({ ...jogos, "DELETE FROM watches": [{ id: 1 }] }).db, cmd("remover", { jogo: "hades" })))).toContain("removido");
     expect(msg(await remover(fakeDb(jogos).db, cmd("remover", { jogo: "hades" })))).toContain("não acompanhava");
+  });
+});
+
+describe("/lojas", () => {
+  const bools = (o: Record<string, boolean>) => cmd("lojas", o as any);
+  it("sem opções mostra a escolha atual ou o padrão", async () => {
+    expect(msg(await lojas(fakeDb({ "FROM user_stores": [{ store_id: "epic" }] }).db, cmd("lojas")))).toBe("Suas lojas: Epic Games.");
+    expect(msg(await lojas(fakeDb({}).db, cmd("lojas")))).toContain("padrão: todas");
+  });
+  it("grava só as marcadas como True, usando o id do usuário", async () => {
+    const { db, calls } = fakeDb({});
+    const r = await lojas(db, bools({ steam: true, epic: false, nuuvem: true }));
+    expect(msg(r)).toContain("Nuuvem, Steam");
+    const inserts = calls.filter((c) => c.text.includes("INSERT INTO user_stores")).map((c) => c.params);
+    expect(inserts).toEqual([["42", "nuuvem"], ["42", "steam"]]);
+    expect(calls.some((c) => c.text.includes("DELETE FROM user_stores"))).toBe(true);
+  });
+  it("recusa nenhuma loja marcada sem apagar a escolha anterior", async () => {
+    const { db, calls } = fakeDb({});
+    expect(msg(await lojas(db, bools({ steam: false })))).toContain("pelo menos uma");
+    expect(calls).toHaveLength(0);
   });
 });

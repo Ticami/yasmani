@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { acompanhar, lista, remover, type Db } from "./handlers";
+import { acompanhar, lista, lojas, remover, type Db } from "./handlers";
 import { likePattern, mensagemBusca, verifyDiscord, type Linha } from "./logic";
 
 export interface Env {
@@ -48,6 +48,7 @@ export default {
       try {
         if (it.data?.name === "acompanhar") return json(await acompanhar(db, it, max));
         if (it.data?.name === "lista") return json(await lista(db, it));
+        if (it.data?.name === "lojas") return json(await lojas(db, it));
         if (it.data?.name === "remover") return json(await remover(db, it));
       } catch (e) {
         console.error("erro_comando", it.data?.name, String(e));
