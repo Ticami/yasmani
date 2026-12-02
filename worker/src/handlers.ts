@@ -90,15 +90,58 @@ export async function acompanhar(db: Db, it: any, maxWatches = 10, ctx: Ctx = {}
   return reply(`✅ Acompanhando **${game.nome}** (${regra}).${preco}`);
 }
 
+const NOMES_LOJA: Record<string, string> = { steam: "Steam", epic: "Epic", nuuvem: "Nuuvem" };
+
+/** Lista com o preço de agora, o alvo e quanto (%) o preço ainda precisa cair para chegar nele. */
 export async function lista(db: Db, it: any) {
+  const uid = userId(it);
   const rows = await db.query(
-    `SELECT g.nome, w.alvo_centavos FROM watches w JOIN games g ON g.id = w.game_id
+    `SELECT g.id, g.nome, w.alvo_centavos FROM watches w JOIN games g ON g.id = w.game_id
      WHERE w.user_id=$1 AND w.ativo=1 ORDER BY g.nome`,
-    [userId(it)],
+    [uid],
   );
   if (rows.length === 0) return reply("Você não está acompanhando nenhum jogo. Use /acompanhar.");
-  const linhas = rows.map((r) => `• ${r.nome} — ${r.alvo_centavos === null ? "qualquer queda" : "alvo " + formatBRL(r.alvo_centavos)}`);
-  return reply(linhas.join("\n"));
+  const [precos, lojasUser] = await Promise.all([
+    db.query(
+      `SELECT DISTINCT ON (game_id, store_id) game_id, store_id, preco_centavos FROM prices
+       WHERE game_id = ANY($1::int[]) ORDER BY game_id, store_id, coletado_em DESC, id DESC`,
+      [rows.map((r) => r.id)],
+    ),
+    db.query("SELECT store_id FROM user_stores WHERE discord_id=$1", [uid]),
+  ]);
+  const minhas = new Set<string>(lojasUser.length ? lojasUser.map((l) => l.store_id) : Object.keys(NOMES_LOJA));
+  const linhas = rows.map((r) => {
+    const melhor = precos
+      .filter((p) => p.game_id === r.id && minhas.has(p.store_id))
+      .sort((a, b) => a.preco_centavos - b.preco_centavos)[0];
+    const agora = melhor ? `${NOMES_LOJA[melhor.store_id] ?? melhor.store_id} ${formatBRL(melhor.preco_centavos)}` : null;
+    const alvo = r.alvo_centavos as number | null;
+    let detalhe: string;
+    if (!melhor) detalhe = "sem preço ainda (aparece na próxima coleta)";
+    else if (alvo === null) detalhe = `qualquer queda · agora ${agora}`;
+    else if (melhor.preco_centavos <= alvo) detalhe = `✅ já está no alvo · ${agora}`;
+    else {
+      const pct = Math.round(((melhor.preco_centavos - alvo) * 100) / melhor.preco_centavos);
+      detalhe = `precisa cair **${pct}%** · agora ${agora}`;
+    }
+    const meta = alvo === null ? "qualquer queda" : `alvo **${formatBRL(alvo)}**`;
+    return `**${r.nome}**\n↳ ${meta} · ${detalhe}`;
+  });
+  return {
+    type: 4,
+    data: {
+      flags: EPHEMERAL,
+      allowed_mentions: { parse: [] },
+      embeds: [
+        {
+          title: "📋 Seus jogos acompanhados",
+          description: linhas.join("\n\n").slice(0, 4000),
+          color: 0x00d68f,
+          footer: { text: "Mostra o menor preço entre as suas lojas (veja /lojas)" },
+        },
+      ],
+    },
+  };
 }
 
 export async function remover(db: Db, it: any) {

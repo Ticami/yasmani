@@ -107,12 +107,32 @@ describe("/acompanhar", () => {
 });
 
 describe("/lista e /remover", () => {
-  it("lista só do usuário que chamou", async () => {
-    const { db, calls } = fakeDb({ "FROM watches w": [{ nome: "Hades", alvo_centavos: 3000 }, { nome: "Celeste", alvo_centavos: null }] });
-    const m = msg(await lista(db, cmd("lista")));
-    expect(m).toContain("Hades — alvo R$ 30,00");
-    expect(m).toContain("Celeste — qualquer queda");
+  const desc = (r: any) => r.data.embeds[0].description as string;
+  it("lista com preço de agora, alvo e % que falta cair", async () => {
+    const { db, calls } = fakeDb({
+      "FROM watches w": [{ id: 1, nome: "Hades", alvo_centavos: 3000 }, { id: 2, nome: "Celeste", alvo_centavos: null }, { id: 3, nome: "Balatro", alvo_centavos: 5000 }, { id: 4, nome: "Novo", alvo_centavos: 1000 }],
+      "FROM prices": [
+        { game_id: 1, store_id: "steam", preco_centavos: 6000 },
+        { game_id: 1, store_id: "epic", preco_centavos: 7000 },
+        { game_id: 2, store_id: "steam", preco_centavos: 2000 },
+        { game_id: 3, store_id: "steam", preco_centavos: 4499 },
+      ],
+    });
+    const d = desc(await lista(db, cmd("lista")));
+    expect(d).toContain("**Hades**");
+    expect(d).toContain("alvo **R$ 30,00** · precisa cair **50%** · agora Steam R$ 60,00");
+    expect(d).toContain("qualquer queda · agora Steam R$ 20,00");
+    expect(d).toContain("✅ já está no alvo · Steam R$ 44,99");
+    expect(d).toContain("sem preço ainda");
     expect(calls[0].params).toEqual(["42"]);
+  });
+  it("considera só as lojas escolhidas pelo usuário", async () => {
+    const { db } = fakeDb({
+      "FROM watches w": [{ id: 1, nome: "Hades", alvo_centavos: 3000 }],
+      "FROM prices": [{ game_id: 1, store_id: "steam", preco_centavos: 5000 }, { game_id: 1, store_id: "epic", preco_centavos: 4000 }],
+      "FROM user_stores": [{ store_id: "steam" }],
+    });
+    expect(desc(await lista(db, cmd("lista")))).toContain("agora Steam R$ 50,00");
   });
   it("lista vazia", async () => {
     expect(msg(await lista(fakeDb({}).db, cmd("lista")))).toContain("nenhum jogo");
