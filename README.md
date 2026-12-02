@@ -7,7 +7,8 @@ Acompanha preços de jogos em **reais** e avisa por DM quando o preço cruza o v
 | Fase | Status |
 |---|---|
 | 0 — coleta Steam (BRL, 20 jogos), SQLite, busca por nome | ✅ funcionando |
-| 1 — regras de `/acompanhar`, `/lista`, `/remover`, `/lojas`, alerta com cruzamento + anti-spam, envio de DM | ✅ lógica e testes; ❌ falta o endpoint de slash commands (Cloudflare Worker) e o Postgres |
+| 1 — regras de `/acompanhar`, `/lista`, `/remover`, `/lojas`, alerta com cruzamento + anti-spam, envio de DM | ✅ lógica e testes; Worker só com `/buscar` (os demais comandos ainda não têm handler) |
+| Postgres (Neon/Supabase) | ✅ suportado via `DATABASE_URL=postgresql://...`; ⚠️ ainda não testado contra um Postgres real (só a tradução de SQL tem teste) |
 | Epic e Nuuvem | ❌ pendente: via IsThereAnyDeal (chave gratuita), sem scraping |
 | Fases 2–5 (servidor, site, Docker, deploy) | ❌ não iniciadas |
 
@@ -39,3 +40,25 @@ Token e chaves só em variável de ambiente / Secrets do GitHub. `.env` e `*.db`
 ## Fonte de dados
 
 Steam: endpoint público não oficial `appdetails` com `cc=br`, com retentativa de espera crescente. Nenhum bloqueio anti-bot é contornado; se uma loja bloquear, ela fica de fora.
+
+## Postgres (Neon ou Supabase)
+
+1. Crie um banco gratuito e copie a connection string.
+2. `DATABASE_URL` com essa string, em `.env` (local) e nos Secrets do GitHub (Actions).
+3. `monitor coletar` cria as tabelas na primeira execução.
+
+## Comandos slash (Cloudflare Worker)
+
+Em `worker/` (TypeScript). Hoje só o `/buscar`. Cada requisição tem a assinatura Ed25519 verificada.
+
+```powershell
+cd worker
+npm install
+npm test
+npx wrangler secret put DISCORD_PUBLIC_KEY
+npx wrangler secret put DATABASE_URL
+npx wrangler deploy
+$env:DISCORD_BOT_TOKEN="..."; $env:DISCORD_APP_ID="..."; $env:DISCORD_GUILD_ID="..."; npm run register
+```
+
+Depois cole a URL do Worker em "Interactions Endpoint URL" no Developer Portal do Discord.

@@ -12,13 +12,11 @@ from .money import format_brl
 from .notify import dispatch_pending
 
 
-def _db_path() -> str:
+def _db_url() -> str:
     url = os.environ.get("DATABASE_URL", "sqlite:///data/precos.db")
-    if not url.startswith("sqlite:///"):
-        raise SystemExit("Nesta fase só SQLite é suportado (DATABASE_URL=sqlite:///caminho).")
-    path = url.removeprefix("sqlite:///")
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    return path
+    if url.startswith("sqlite:///"):
+        Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
+    return url
 
 
 def main(argv=None) -> None:
@@ -32,7 +30,7 @@ def main(argv=None) -> None:
     b.add_argument("nome")
     args = p.parse_args(argv)
 
-    conn = db.connect(_db_path())
+    conn = db.connect(_db_url())
     if args.cmd == "coletar":
         jogos = json.loads(Path(args.jogos).read_text(encoding="utf-8"))
         print(collect_steam(conn, jogos))

@@ -43,12 +43,42 @@ def normalize(texto: str) -> str:
     return " ".join(sem_acento.lower().split())
 
 
-def connect(path: str = "data/precos.db") -> sqlite3.Connection:
-    conn = sqlite3.connect(path)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript(SCHEMA)
-    conn.executemany("INSERT OR IGNORE INTO stores(id, nome) VALUES (?, ?)", STORES.items())
+class PgConn:
+    """Adapta psycopg à interface usada aqui (placeholders '?', linhas como dict)."""
+
+    def __init__(self, raw):
+        self.raw = raw
+
+    def execute(self, sql, args=()):
+        cur = self.raw.cursor()
+        cur.execute(sql.replace("?", "%s"), tuple(args))
+        return cur
+
+    def executemany(self, sql, seq):
+        cur = self.raw.cursor()
+        cur.executemany(sql.replace("?", "%s"), [tuple(a) for a in seq])
+        return cur
+
+    def commit(self):
+        self.raw.commit()
+
+
+def connect(url: str = "sqlite:///data/precos.db"):
+    """sqlite:///caminho (testes/local) ou postgresql://... (produção, Neon/Supabase)."""
+    if url.startswith(("postgres://", "postgresql://")):
+        import psycopg
+        from psycopg.rows import dict_row
+        conn = PgConn(psycopg.connect(url, row_factory=dict_row))
+        for stmt in SCHEMA.replace("INTEGER PRIMARY KEY", "SERIAL PRIMARY KEY").split(";"):
+            if stmt.strip():
+                conn.execute(stmt)
+    else:
+        path = url.removeprefix("sqlite:///")
+        conn = sqlite3.connect(path)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.executescript(SCHEMA)
+    conn.executemany("INSERT INTO stores(id, nome) VALUES (?, ?) ON CONFLICT DO NOTHING", STORES.items())
     conn.commit()
     return conn
 
@@ -59,9 +89,9 @@ def upsert_game(conn, nome: str, steam_app_id: int | None, capa_url: str | None 
         conn.execute("UPDATE games SET nome=?, nome_norm=?, capa_url=COALESCE(?, capa_url) WHERE id=?",
                      (nome, normalize(nome), capa_url, row["id"]))
         return row["id"]
-    cur = conn.execute("INSERT INTO games(nome, nome_norm, steam_app_id, capa_url) VALUES (?,?,?,?)",
+    cur = conn.execute("INSERT INTO games(nome, nome_norm, steam_app_id, capa_url) VALUES (?,?,?,?) RETURNING id",
                        (nome, normalize(nome), steam_app_id, capa_url))
-    return cur.lastrowid
+    return cur.fetchone()["id"]
 
 
 def search_games(conn, termo: str, limit: int = 10):

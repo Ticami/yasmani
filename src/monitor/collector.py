@@ -48,11 +48,11 @@ def create_alerts(conn, game_id: int, store_id: str, anterior: int | None, atual
                             _parse(w["ultimo_alerta_em"]), w["ultimo_alerta_preco"]):
             continue
         cur = conn.execute(
-            "INSERT INTO alerts(watch_id, game_id, store_id, preco_centavos, criado_em) VALUES (?,?,?,?,?)",
+            "INSERT INTO alerts(watch_id, game_id, store_id, preco_centavos, criado_em) VALUES (?,?,?,?,?) RETURNING id",
             (w["id"], game_id, store_id, atual, agora.isoformat(timespec="seconds")))
         conn.execute("UPDATE watches SET ultimo_alerta_em=?, ultimo_alerta_preco=? WHERE id=?",
                      (agora.isoformat(timespec="seconds"), atual, w["id"]))
-        criados.append(cur.lastrowid)
+        criados.append(cur.fetchone()["id"])
     conn.commit()
     return criados
 

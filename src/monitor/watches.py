@@ -15,7 +15,7 @@ def max_watches() -> int:
 
 
 def ensure_user(conn, discord_id: str) -> None:
-    conn.execute("INSERT OR IGNORE INTO users(discord_id, criado_em) VALUES (?,?)", (str(discord_id), now_iso()))
+    conn.execute("INSERT INTO users(discord_id, criado_em) VALUES (?,?) ON CONFLICT DO NOTHING", (str(discord_id), now_iso()))
 
 
 def add_watch(conn, discord_id: str, game_id: int, alvo_centavos: int | None) -> None:

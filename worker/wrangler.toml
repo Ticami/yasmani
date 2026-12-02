@@ -1,0 +1,4 @@
+name = "monitor-precos-jogos"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+# Segredos (não ficam aqui): wrangler secret put DISCORD_PUBLIC_KEY / DATABASE_URL

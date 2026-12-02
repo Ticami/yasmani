@@ -162,3 +162,17 @@ def test_apagar_meus_dados(conn):
     watches.add_watch(conn, "u1", g, 2000)
     watches.delete_user_data(conn, "u1")
     assert watches.list_watches(conn, "u1") == []
+
+
+def test_pgconn_traduz_placeholders():
+    chamadas = []
+
+    class Cur:
+        def execute(self, sql, args): chamadas.append((sql, args))
+        def executemany(self, sql, seq): chamadas.append((sql, seq))
+
+    class Raw:
+        def cursor(self): return Cur()
+
+    db.PgConn(Raw()).execute("SELECT * FROM games WHERE id=? AND nome=?", (1, "x"))
+    assert chamadas == [("SELECT * FROM games WHERE id=%s AND nome=%s", (1, "x"))]
