@@ -135,4 +135,4 @@ Fora do alcance destas ferramentas: suas regras de negócio, configuração de s
 
 ## Licença
 
-Ainda não definida.
+MIT — veja [LICENSE](LICENSE).
