@@ -251,23 +251,33 @@ async function autocompletePreco(db: Db, it: any, ctx: Ctx) {
 }
 
 const LOJAS: Record<string, string> = { steam: "Steam", epic: "Epic Games", nuuvem: "Nuuvem" };
-const nomesLojas = (ids: string[]) => ids.map((i) => LOJAS[i]).join(", ");
 
+const statusLojas = (ativas: string[]) =>
+  Object.entries(LOJAS)
+    .map(([id, nome]) => `${ativas.includes(id) ? "✅" : "❌"} ${nome}`)
+    .join("\n");
+
+/** Sem opções mostra o estado atual; com opções muda só as lojas citadas e mantém as outras como estavam. */
 export async function lojas(db: Db, it: any) {
   const uid = userId(it);
   if (!uid) return reply("Não consegui identificar você.");
   const dadas = (it.data?.options ?? []).filter((o: any) => o.name in LOJAS && typeof o.value === "boolean");
+  const rows = await db.query("SELECT store_id FROM user_stores WHERE discord_id=$1 ORDER BY store_id", [uid]);
+  const atuais: string[] = rows.length ? rows.map((r) => r.store_id) : Object.keys(LOJAS);
   if (dadas.length === 0) {
-    const rows = await db.query("SELECT store_id FROM user_stores WHERE discord_id=$1 ORDER BY store_id", [uid]);
-    const ids = rows.length ? rows.map((r) => r.store_id) : Object.keys(LOJAS);
-    return reply(`Suas lojas: ${nomesLojas(ids)}${rows.length ? "" : " (padrão: todas)"}.`);
+    return reply(`Lojas dos seus alertas:\n${statusLojas(atuais)}${rows.length ? "" : "\n(padrão: todas)"}`);
   }
-  const escolhidas = dadas.filter((o: any) => o.value === true).map((o: any) => o.name as string).sort();
-  if (escolhidas.length === 0) return reply("Escolha pelo menos uma loja (marque True em alguma).");
+  const novas = new Set(atuais);
+  for (const o of dadas) {
+    if (o.value === true) novas.add(o.name);
+    else novas.delete(o.name);
+  }
+  if (novas.size === 0) return reply("Deixe pelo menos uma loja ativa (marque True em alguma).");
+  const escolhidas = [...novas].sort();
   await db.query("INSERT INTO users(discord_id, criado_em) VALUES ($1, $2) ON CONFLICT DO NOTHING", [uid, new Date().toISOString()]);
   await db.query("DELETE FROM user_stores WHERE discord_id=$1", [uid]);
   for (const loja of escolhidas) {
     await db.query("INSERT INTO user_stores(discord_id, store_id) VALUES ($1, $2)", [uid, loja]);
   }
-  return reply(`✅ Alertas só das lojas: ${nomesLojas(escolhidas)}.`);
+  return reply(`✅ Atualizado. Lojas dos seus alertas:\n${statusLojas(escolhidas)}`);
 }

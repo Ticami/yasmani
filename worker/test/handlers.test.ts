@@ -126,22 +126,31 @@ describe("/lista e /remover", () => {
 
 describe("/lojas", () => {
   const bools = (o: Record<string, boolean>) => cmd("lojas", o as any);
-  it("sem opções mostra a escolha atual ou o padrão", async () => {
-    expect(msg(await lojas(fakeDb({ "FROM user_stores": [{ store_id: "epic" }] }).db, cmd("lojas")))).toBe("Suas lojas: Epic Games.");
+  it("sem opções mostra o estado de cada loja", async () => {
+    const r = msg(await lojas(fakeDb({ "FROM user_stores": [{ store_id: "epic" }] }).db, cmd("lojas")));
+    expect(r).toContain("✅ Epic Games");
+    expect(r).toContain("❌ Steam");
     expect(msg(await lojas(fakeDb({}).db, cmd("lojas")))).toContain("padrão: todas");
   });
-  it("grava só as marcadas como True, usando o id do usuário", async () => {
+  it("muda só a loja citada e mantém as outras", async () => {
+    const { db, calls } = fakeDb({ "FROM user_stores": [{ store_id: "epic" }] });
+    const r = msg(await lojas(db, bools({ steam: true })));
+    expect(r).toContain("✅ Steam");
+    expect(r).toContain("✅ Epic Games");
+    expect(r).toContain("❌ Nuuvem");
+    const inserts = calls.filter((c) => c.text.includes("INSERT INTO user_stores")).map((c) => c.params);
+    expect(inserts).toEqual([["42", "epic"], ["42", "steam"]]);
+  });
+  it("sem escolha anterior, desligar uma loja parte de todas ligadas", async () => {
     const { db, calls } = fakeDb({});
-    const r = await lojas(db, bools({ steam: true, epic: false, nuuvem: true }));
-    expect(msg(r)).toContain("Nuuvem, Steam");
+    expect(msg(await lojas(db, bools({ epic: false })))).toContain("❌ Epic Games");
     const inserts = calls.filter((c) => c.text.includes("INSERT INTO user_stores")).map((c) => c.params);
     expect(inserts).toEqual([["42", "nuuvem"], ["42", "steam"]]);
-    expect(calls.some((c) => c.text.includes("DELETE FROM user_stores"))).toBe(true);
   });
-  it("recusa nenhuma loja marcada sem apagar a escolha anterior", async () => {
-    const { db, calls } = fakeDb({});
+  it("recusa ficar sem nenhuma loja e não mexe na escolha anterior", async () => {
+    const { db, calls } = fakeDb({ "FROM user_stores": [{ store_id: "steam" }] });
     expect(msg(await lojas(db, bools({ steam: false })))).toContain("pelo menos uma");
-    expect(calls).toHaveLength(0);
+    expect(calls.some((c) => c.text.includes("DELETE") || c.text.includes("INSERT"))).toBe(false);
   });
 });
 
