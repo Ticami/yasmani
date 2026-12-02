@@ -1,0 +1,19 @@
+[project]
+name = "monitor-precos-jogos"
+version = "0.1.0"
+description = "Monitor de preços de jogos em BRL com alertas no Discord"
+requires-python = ">=3.11"
+dependencies = ["requests>=2.31"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+monitor = "monitor.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

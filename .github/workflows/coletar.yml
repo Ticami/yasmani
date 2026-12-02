@@ -1,0 +1,25 @@
+name: coletar-precos
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # o agendador do Actions pode atrasar alguns minutos
+  workflow_dispatch:
+
+concurrency: coletar
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      # Fase 1 em produção exige DATABASE_URL de um Postgres (ainda não implementado: ver README).
+      - run: monitor coletar
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - run: monitor enviar
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
