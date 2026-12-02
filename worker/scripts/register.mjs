@@ -8,6 +8,20 @@ const commands = [
     description: "Preço atual e menor preço histórico de um jogo",
     options: [{ type: 3, name: "nome", description: "Nome do jogo", required: true, max_length: 100 }],
   },
+  {
+    name: "acompanhar",
+    description: "Avisa quando o jogo chegar ao preço desejado",
+    options: [
+      { type: 3, name: "jogo", description: "Nome do jogo", required: true, max_length: 100 },
+      { type: 3, name: "preco", description: "Preço-alvo em R$ (vazio = qualquer queda)", required: false, max_length: 12 },
+    ],
+  },
+  { name: "lista", description: "Mostra os jogos que você acompanha" },
+  {
+    name: "remover",
+    description: "Para de acompanhar um jogo",
+    options: [{ type: 3, name: "jogo", description: "Nome do jogo", required: true, max_length: 100 }],
+  },
 ];
 
 const r = await fetch(`https://discord.com/api/v10/applications/${DISCORD_APP_ID}/guilds/${DISCORD_GUILD_ID}/commands`, {

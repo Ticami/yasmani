@@ -44,3 +44,13 @@ export async function verifyDiscord(publicKeyHex: string, signatureHex: string, 
     return false;
   }
 }
+
+/** "R$ 1.299,90" / "20" / "20,5" -> centavos (inteiro). Lança Error se inválido. */
+export function parseBRL(texto: string): number {
+  let t = texto.replace(/R\$|\s/g, "");
+  if (!t) throw new Error("valor vazio");
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) throw new Error("valor inválido");
+  const [reais, cts = ""] = t.split(".");
+  return Number(reais) * 100 + Number(cts.padEnd(2, "0"));
+}

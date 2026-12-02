@@ -1,9 +1,11 @@
 import { neon } from "@neondatabase/serverless";
+import { acompanhar, lista, remover, type Db } from "./handlers";
 import { likePattern, mensagemBusca, verifyDiscord, type Linha } from "./logic";
 
 export interface Env {
   DISCORD_PUBLIC_KEY: string;
   DATABASE_URL: string;
+  MAX_WATCHES_PER_USER?: string;
 }
 
 const json = (obj: unknown, status = 200) =>
@@ -39,6 +41,19 @@ export default {
         ORDER BY g.nome LIMIT 5`) as Linha[];
       return json({ type: 4, data: { content: mensagemBusca(termo, rows), allowed_mentions: { parse: [] } } });
     }
-    return json({ type: 4, data: { content: "Comando ainda não disponível." } });
+    if (it.type === 2) {
+      const sql = neon(env.DATABASE_URL);
+      const db: Db = { query: async (t, p) => (await sql.query(t, p)) as any[] };
+      const max = Number(env.MAX_WATCHES_PER_USER ?? 25) || 25;
+      try {
+        if (it.data?.name === "acompanhar") return json(await acompanhar(db, it, max));
+        if (it.data?.name === "lista") return json(await lista(db, it));
+        if (it.data?.name === "remover") return json(await remover(db, it));
+      } catch (e) {
+        console.error("erro_comando", it.data?.name, String(e));
+        return json({ type: 4, data: { content: "Erro interno. Tente de novo em instantes.", flags: 64 } });
+      }
+    }
+    return json({ type: 4, data: { content: "Comando ainda não disponível.", flags: 64 } });
   },
 };
