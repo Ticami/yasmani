@@ -78,3 +78,27 @@ def collect_steam(conn, jogos: list[dict], fetch=fetch_price) -> dict:
             stats["alertas"] += len(create_alerts(conn, gid, "steam", anterior, p.preco_centavos))
     conn.commit()
     return stats
+
+
+def collect_itad(conn, client) -> dict:
+    """Epic e Nuuvem via ITAD. Falha do ITAD não afeta a coleta da Steam (o chamador captura ItadError)."""
+    stats = {"ok": 0, "gravados": 0, "alertas": 0, "sem_loja": 0}
+    shop_map = client.shop_map("BR")
+    if "nuuvem" not in shop_map.values():
+        log.warning("itad_sem_nuuvem: a Nuuvem não apareceu na lista de lojas do ITAD para BR")
+    stats["sem_loja"] = 2 - len(set(shop_map.values()))
+    jogos = conn.execute("SELECT id, steam_app_id, itad_id FROM games WHERE steam_app_id IS NOT NULL").fetchall()
+    faltam = [j["steam_app_id"] for j in jogos if not j["itad_id"]]
+    if faltam:
+        for app_id, itad_id in client.lookup_steam(faltam).items():
+            conn.execute("UPDATE games SET itad_id=? WHERE steam_app_id=?", (itad_id, app_id))
+        conn.commit()
+    por_itad = {r["itad_id"]: r["id"] for r in conn.execute("SELECT id, itad_id FROM games WHERE itad_id IS NOT NULL")}
+    for p in client.prices(list(por_itad), shop_map, "BR"):
+        gid = por_itad[p.itad_id]
+        gravou, anterior = record_price(conn, gid, p.store_id, p.preco_centavos, p.desconto, "itad")
+        stats["ok"] += 1
+        stats["gravados"] += int(gravou)
+        if gravou:
+            stats["alertas"] += len(create_alerts(conn, gid, p.store_id, anterior, p.preco_centavos))
+    return stats

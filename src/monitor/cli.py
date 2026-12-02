@@ -7,7 +7,8 @@ import os
 from pathlib import Path
 
 from . import db
-from .collector import collect_steam
+from .collector import collect_itad, collect_steam
+from .itad import ItadClient, ItadError
 from .money import format_brl
 from .notify import dispatch_pending
 
@@ -34,15 +35,26 @@ def main(argv=None) -> None:
     if args.cmd == "coletar":
         jogos = json.loads(Path(args.jogos).read_text(encoding="utf-8"))
         print(collect_steam(conn, jogos))
+        chave = os.environ.get("ITAD_API_KEY")
+        if chave:
+            try:
+                print(collect_itad(conn, ItadClient(chave)))
+            except ItadError as exc:  # fonte fora do ar não derruba a Steam
+                logging.getLogger("monitor").error("itad_erro %s", exc)
+        else:
+            logging.getLogger("monitor").info("ITAD_API_KEY ausente: Epic e Nuuvem não coletadas")
     elif args.cmd == "enviar":
         print(dispatch_pending(conn))
     else:
         for g in db.search_games(conn, args.nome):
-            ultimo = db.last_price(conn, g["id"], "steam")
-            preco = format_brl(ultimo["preco_centavos"]) if ultimo else "sem preço"
+            partes = []
+            for loja, nome in db.STORES.items():
+                ultimo = db.last_price(conn, g["id"], loja)
+                if ultimo:
+                    partes.append(f"{nome}: {format_brl(ultimo['preco_centavos'])}")
             menor = db.lowest_price(conn, g["id"])
             menor_txt = format_brl(menor) if menor is not None else "-"
-            print(f"{g['nome']}: {preco} (menor visto: {menor_txt})")
+            print(f"{g['nome']}: {' · '.join(partes) or 'sem preço'} (menor visto: {menor_txt})")
 
 
 if __name__ == "__main__":

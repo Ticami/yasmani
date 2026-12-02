@@ -13,21 +13,30 @@ export function formatBRL(centavos: number): string {
   return `R$ ${reais.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${cts}`;
 }
 
+export interface PrecoLoja {
+  loja: string;
+  centavos: number;
+  desconto: number;
+}
+
 export interface Linha {
   nome: string;
-  atual: number | null;
   menor: number | null;
-  desconto: number | null;
+  precos: PrecoLoja[];
 }
+
+const NOMES: Record<string, string> = { steam: "Steam", epic: "Epic", nuuvem: "Nuuvem" };
 
 export function mensagemBusca(termo: string, linhas: Linha[]): string {
   if (linhas.length === 0) return `Nenhum jogo encontrado para "${termo}".`;
   const corpo = linhas.map((l) => {
-    const atual = l.atual === null ? "sem preço" : formatBRL(l.atual) + (l.desconto ? ` (-${l.desconto}%)` : "");
+    const precos = l.precos.length
+      ? l.precos.map((p) => `${NOMES[p.loja] ?? p.loja}: ${formatBRL(p.centavos)}${p.desconto ? ` (-${p.desconto}%)` : ""}`).join(" · ")
+      : "sem preço";
     const menor = l.menor === null ? "-" : formatBRL(l.menor);
-    return `**${l.nome}** — Steam: ${atual} · menor já visto: ${menor}`;
+    return `**${l.nome}** — ${precos} · menor já visto: ${menor}`;
   });
-  return corpo.join("\n") + "\n-# Fonte: Steam Store";
+  return corpo.join("\n") + "\n-# Fontes: Steam Store e IsThereAnyDeal";
 }
 
 function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {

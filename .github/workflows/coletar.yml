@@ -19,6 +19,7 @@ jobs:
       - run: monitor coletar
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ITAD_API_KEY: ${{ secrets.ITAD_API_KEY }}
       - run: monitor enviar
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

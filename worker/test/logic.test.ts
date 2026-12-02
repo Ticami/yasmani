@@ -12,8 +12,11 @@ describe("logic", () => {
   });
   it("monta a mensagem", () => {
     expect(mensagemBusca("x", [])).toContain("Nenhum jogo");
-    const m = mensagemBusca("h", [{ nome: "Hollow Knight", atual: 2349, menor: 2349, desconto: 50 }]);
-    expect(m).toContain("R$ 23,49 (-50%)");
+    const m = mensagemBusca("h", [
+      { nome: "Hollow Knight", menor: 2000, precos: [{ loja: "steam", centavos: 2349, desconto: 50 }, { loja: "epic", centavos: 2500, desconto: 0 }] },
+    ]);
+    expect(m).toContain("Steam: R$ 23,49 (-50%) · Epic: R$ 25,00");
+    expect(m).toContain("menor já visto: R$ 20,00");
   });
   it("valida assinatura Ed25519 real e rejeita adulterada", async () => {
     const kp = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;

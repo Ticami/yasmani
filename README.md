@@ -9,7 +9,7 @@ Acompanha preços de jogos em **reais** e avisa por DM quando o preço cruza o v
 | 0 — coleta Steam (BRL, 20 jogos), SQLite, busca por nome | ✅ funcionando |
 | 1 — regras de `/acompanhar`, `/lista`, `/remover`, `/lojas`, alerta com cruzamento + anti-spam, envio de DM | ✅ lógica e testes; Worker com `/buscar`, `/acompanhar`, `/lista` e `/remover` e `/lojas` |
 | Postgres (Neon/Supabase) | ✅ suportado via `DATABASE_URL=postgresql://...`; ⚠️ ainda não testado contra um Postgres real (só a tradução de SQL tem teste) |
-| Epic e Nuuvem | ❌ pendente: via IsThereAnyDeal (chave gratuita), sem scraping |
+| Epic e Nuuvem | ✅ via API do IsThereAnyDeal (código e testes com respostas de exemplo); ⚠️ não testado com chave real; a Nuuvem só entra se o ITAD a listar para BR |
 | Fases 2–5 (servidor, site, Docker, deploy) | ❌ não iniciadas |
 
 ## Estrutura
@@ -62,3 +62,9 @@ $env:DISCORD_BOT_TOKEN="..."; $env:DISCORD_APP_ID="..."; $env:DISCORD_GUILD_ID="
 ```
 
 Depois cole a URL do Worker em "Interactions Endpoint URL" no Developer Portal do Discord.
+
+## Epic e Nuuvem (IsThereAnyDeal)
+
+1. Gere uma chave gratuita no ITAD e defina `ITAD_API_KEY` (em `.env` local e nos Secrets do GitHub). Ela vai no cabeçalho `ITAD-API-Key`, nunca na URL.
+2. `monitor coletar` coleta a Steam e, se a chave existir, Epic e Nuuvem (`country=BR`, sem cupons). Os IDs das lojas são descobertos por título em `/service/shops/v1`; se a Nuuvem não aparecer, o log avisa e só ela fica de fora.
+3. Falha ou ausência do ITAD não impede a coleta da Steam.

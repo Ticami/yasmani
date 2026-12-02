@@ -30,15 +30,23 @@ export default {
       const termo = String(it.data.options?.find((o: any) => o.name === "nome")?.value ?? "").slice(0, 100);
       if (!termo.trim()) return json({ type: 4, data: { content: "Informe o nome do jogo." } });
       const sql = neon(env.DATABASE_URL);
-      const rows = (await sql`
-        SELECT g.nome,
-          (SELECT p.preco_centavos FROM prices p WHERE p.game_id = g.id AND p.store_id = 'steam'
-             ORDER BY p.coletado_em DESC, p.id DESC LIMIT 1) AS atual,
-          (SELECT p.desconto FROM prices p WHERE p.game_id = g.id AND p.store_id = 'steam'
-             ORDER BY p.coletado_em DESC, p.id DESC LIMIT 1) AS desconto,
-          (SELECT MIN(p.preco_centavos) FROM prices p WHERE p.game_id = g.id) AS menor
+      const jogos = (await sql`
+        SELECT g.id, g.nome, (SELECT MIN(p.preco_centavos) FROM prices p WHERE p.game_id = g.id) AS menor
         FROM games g WHERE g.nome_norm LIKE ${likePattern(termo)} ESCAPE '\\'
-        ORDER BY g.nome LIMIT 5`) as Linha[];
+        ORDER BY g.nome LIMIT 5`) as { id: number; nome: string; menor: number | null }[];
+      const ids = jogos.map((j) => j.id);
+      const atuais = ids.length
+        ? ((await sql.query(
+            `SELECT DISTINCT ON (game_id, store_id) game_id, store_id AS loja, preco_centavos AS centavos, desconto
+             FROM prices WHERE game_id = ANY($1::int[]) ORDER BY game_id, store_id, coletado_em DESC, id DESC`,
+            [ids],
+          )) as any[])
+        : [];
+      const rows: Linha[] = jogos.map((j) => ({
+        nome: j.nome,
+        menor: j.menor,
+        precos: atuais.filter((a) => a.game_id === j.id),
+      }));
       return json({ type: 4, data: { content: mensagemBusca(termo, rows), allowed_mentions: { parse: [] } } });
     }
     if (it.type === 2) {
