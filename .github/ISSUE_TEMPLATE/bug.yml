@@ -1,0 +1,37 @@
+name: Relato de bug
+description: Algo não funciona como descrito.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por ajudar. Procure antes se o problema já foi relatado.
+        Falhas de segurança devem ser relatadas em particular (veja SECURITY.md), não aqui.
+        Remova senhas, tokens e dados pessoais de logs e capturas de tela.
+  - type: input
+    id: version
+    attributes:
+      label: Versão e ambiente
+      description: Versão ou commit do projeto, sistema operacional e versão da linguagem.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Passos para reproduzir
+      description: O menor conjunto de passos ou de código que mostra o problema.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportamento esperado
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Comportamento atual
+      description: O que aconteceu, com as mensagens de erro (sem segredos).
+    validations:
+      required: true

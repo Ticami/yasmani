@@ -1,0 +1,21 @@
+name: Sugestão de melhoria
+description: Proponha uma melhoria ou um recurso novo.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema
+      description: O que você quer fazer e o que atrapalha?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Solução proposta
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas consideradas

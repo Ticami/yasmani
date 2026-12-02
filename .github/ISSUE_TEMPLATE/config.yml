@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Dúvidas e ajuda de uso
+    url: https://github.com/Ticami/monitor-precos-jogos#readme
+    about: Comece pelo README; abra uma issue só para bugs e propostas concretas.
+  - name: Falhas de segurança
+    url: https://github.com/Ticami/monitor-precos-jogos/security/policy
+    about: Relate vulnerabilidades em particular, seguindo a política de segurança.

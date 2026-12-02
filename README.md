@@ -1,70 +1,138 @@
-# Monitor de preços de jogos (Discord)
+# 🎮 Monitor de Preços de Jogos — um bot de Discord que avisa quando o jogo chega no preço
 
-Acompanha preços de jogos em **reais** e avisa por DM quando o preço cruza o valor que você definiu. Veja o [PRD](PRD.md).
+![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-F38020?logo=cloudflare&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-0A9EDC?logo=pytest&logoColor=white)
 
-## Estado atual
+Você diz quanto quer pagar num jogo e o bot acompanha a **Steam, a Epic e a Nuuvem** em **reais**. Quando o preço cai até o valor que você escolheu, ele publica um aviso num canal do servidor e **marca só quem pediu**. Feito para um grupo de amigos, rodando de graça.
 
-| Fase | Status |
+## Funcionalidades
+
+- **Busca ao vivo no catálogo:** ao digitar o nome do jogo, o Discord sugere os resultados (via [IsThereAnyDeal](https://isthereanydeal.com)), não só uma lista fixa.
+- **Preço-alvo com contexto:** as sugestões do campo de preço mostram o preço atual da Steam e o menor já registrado, com atalhos de 10%, 20%, 30% e 50% abaixo.
+- **Alerta só no cruzamento:** avisa quando o preço *passa* do valor acima do alvo para dentro dele, sem repetir aviso de um preço que já era bom. Há um anti-spam de 24 horas por jogo.
+- **Aviso num canal, com cartão:** capa do jogo, preço novo, preço anterior, desconto, loja e menor preço já visto. Quem está esperando o jogo é marcado; ninguém mais.
+- **Canais criados pelo bot:** `/configurar` cria `#promocoes` (só o bot escreve) e `#desejos` (onde ficam os comandos).
+- **Limites para não custar nada:** 10 jogos por pessoa, 100 jogos diferentes no bot inteiro, e o bot responde só no servidor autorizado.
+
+## Comandos
+
+| Comando | O que faz |
 |---|---|
-| 0 — coleta Steam (BRL, 20 jogos), SQLite, busca por nome | ✅ funcionando |
-| 1 — regras de `/acompanhar`, `/lista`, `/remover`, `/lojas`, alerta com cruzamento + anti-spam, envio de DM | ✅ lógica e testes; Worker com `/buscar`, `/acompanhar`, `/lista` e `/remover` e `/lojas` |
-| Postgres (Neon/Supabase) | ✅ suportado via `DATABASE_URL=postgresql://...`; ⚠️ ainda não testado contra um Postgres real (só a tradução de SQL tem teste) |
-| Epic e Nuuvem | ✅ via API do IsThereAnyDeal (código e testes com respostas de exemplo); ⚠️ não testado com chave real; a Nuuvem só entra se o ITAD a listar para BR |
-| Fases 2–5 (servidor, site, Docker, deploy) | ❌ não iniciadas |
+| `/buscar nome` | Mostra o preço atual em cada loja e o menor já visto |
+| `/acompanhar jogo [preco]` | Avisa quando o jogo chegar ao preço (ou em qualquer queda) |
+| `/lista` | Lista o que você acompanha |
+| `/remover [jogo]` | Remove um jogo; sem nome, abre uma lista para marcar vários |
+| `/lojas` | Escolhe de quais lojas receber alertas |
+| `/configurar` | (Admin) cria os canais de promoções e de desejos |
 
-## Estrutura
+## Como funciona
 
 ```
-src/monitor/   money.py (centavos) · steam.py · db.py · collector.py · alerts.py · watches.py · notify.py · cli.py
-data/games.json  jogos do protótipo
-tests/           pytest (preço em centavos, cruzamento, anti-spam, coleta, DM)
-.github/workflows/coletar.yml  coleta agendada (a cada 30 min)
+Discord ──► Cloudflare Worker (TypeScript) ──► Postgres (Neon)
+                                                  ▲
+GitHub Actions (a cada 30 min) ── Python ────────┘
+   coleta preços (Steam + IsThereAnyDeal) → cria alertas → publica no canal
 ```
 
-## Rodar localmente
+- O **Worker** atende os comandos. Cada requisição tem a assinatura Ed25519 do Discord verificada.
+- O **Python** roda no GitHub Actions: coleta os preços dos jogos que alguém acompanha, compara em **centavos** (nunca em ponto flutuante), cria os alertas e os envia. Jogo que ninguém acompanha não é coletado.
+- Todo o preço é gravado só quando muda (mais um ponto por dia), então o histórico fica pequeno.
+
+## Como rodar
+
+Requisitos: Python 3.10+ e Node 18+.
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
 .venv\Scripts\python -m pytest
-.venv\Scripts\monitor coletar          # coleta os 20 jogos da Steam em BRL
-.venv\Scripts\monitor buscar hollow    # busca por nome
+.venv\Scripts\monitor coletar          # coleta os jogos acompanhados
+.venv\Scripts\monitor buscar hollow    # busca por nome no banco local
 ```
 
-O banco local fica em `data/precos.db` (ignorado pelo Git). Copie `.env.example` para `.env` se precisar de variáveis; `DISCORD_BOT_TOKEN` só é exigido por `monitor enviar`.
+Sem `DATABASE_URL`, o banco é um SQLite local em `data/precos.db` (ignorado pelo Git).
 
-## Segurança
+### Publicar (Neon + Cloudflare + Discord)
 
-Token e chaves só em variável de ambiente / Secrets do GitHub. `.env` e `*.db` estão no `.gitignore`. Antes de publicar, rode `last-filter check . --history`.
-
-## Fonte de dados
-
-Steam: endpoint público não oficial `appdetails` com `cc=br`, com retentativa de espera crescente. Nenhum bloqueio anti-bot é contornado; se uma loja bloquear, ela fica de fora.
-
-## Postgres (Neon ou Supabase)
-
-1. Crie um banco gratuito e copie a connection string.
-2. `DATABASE_URL` com essa string, em `.env` (local) e nos Secrets do GitHub (Actions).
-3. `monitor coletar` cria as tabelas na primeira execução.
-
-## Comandos slash (Cloudflare Worker)
-
-Em `worker/` (TypeScript). Hoje: `/buscar`, `/acompanhar`, `/lista`, `/remover`, `/lojas`. Cada requisição tem a assinatura Ed25519 verificada.
+1. **Neon:** crie um projeto Postgres e copie a connection string para `DATABASE_URL`. `monitor coletar` cria as tabelas.
+2. **Discord:** crie um app no [Developer Portal](https://discord.com/developers/applications), guarde o Application ID, a Public Key e o token do bot. Convide o bot com as permissões *Ver Canais*, *Enviar Mensagens* e *Gerenciar Canais*.
+3. **Worker**, na pasta `worker/`:
 
 ```powershell
-cd worker
 npm install
 npm test
 npx wrangler secret put DISCORD_PUBLIC_KEY
 npx wrangler secret put DATABASE_URL
+npx wrangler secret put ITAD_API_KEY
+npx wrangler secret put DISCORD_BOT_TOKEN
 npx wrangler deploy
 $env:DISCORD_BOT_TOKEN="..."; $env:DISCORD_APP_ID="..."; $env:DISCORD_GUILD_ID="..."; npm run register
 ```
 
-Depois cole a URL do Worker em "Interactions Endpoint URL" no Developer Portal do Discord.
+4. Cole a URL do Worker em **Interactions Endpoint URL** no Developer Portal.
+5. No Discord, rode `/configurar`.
+6. **GitHub Actions:** crie os Secrets `DATABASE_URL`, `ITAD_API_KEY` e `DISCORD_BOT_TOKEN` no repositório. A coleta roda a cada 30 minutos.
 
-## Epic e Nuuvem (IsThereAnyDeal)
+### Configuração
 
-1. Gere uma chave gratuita no ITAD e defina `ITAD_API_KEY` (em `.env` local e nos Secrets do GitHub). Ela vai no cabeçalho `ITAD-API-Key`, nunca na URL.
-2. `monitor coletar` coleta a Steam e, se a chave existir, Epic e Nuuvem (`country=BR`, sem cupons). Os IDs das lojas são descobertos por título em `/service/shops/v1`; se a Nuuvem não aparecer, o log avisa e só ela fica de fora.
-3. Falha ou ausência do ITAD não impede a coleta da Steam.
+| Variável | Onde | Para que serve |
+|---|---|---|
+| `DATABASE_URL` | Python, Worker | Connection string do Postgres (sem ela, SQLite local) |
+| `ITAD_API_KEY` | Python, Worker | Chave gratuita do IsThereAnyDeal (Epic, Nuuvem e a busca do catálogo) |
+| `DISCORD_BOT_TOKEN` | Python, Worker (`/configurar`) | Token do bot |
+| `DISCORD_PUBLIC_KEY` | Worker | Verifica a assinatura das requisições do Discord |
+| `ALLOWED_GUILD_ID` | Worker (`wrangler.toml`) | Servidor autorizado; o bot ignora os outros |
+| `MAX_WATCHES_PER_USER` | Python, Worker | Jogos por pessoa (padrão 10) |
+| `MAX_TRACKED_GAMES` | Worker | Jogos diferentes no bot inteiro (padrão 100) |
+
+Copie `.env.example` para `.env` para uso local. Nunca versione valores reais.
+
+## Estrutura
+
+- `src/monitor/` — Python: dinheiro em centavos, Steam, IsThereAnyDeal, banco, coleta, alertas e envio.
+- `worker/` — Cloudflare Worker em TypeScript: comandos, autocomplete, `/configurar` e a verificação de assinatura.
+- `tests/` e `worker/test/` — testes (pytest e vitest).
+- `.github/workflows/coletar.yml` — coleta agendada.
+
+## Testes
+
+```powershell
+.venv\Scripts\python -m pytest
+cd worker; npm test
+```
+
+Os testes cobrem comparação em centavos, cruzamento do alvo, anti-spam, coleta, envio, assinatura do Discord e os comandos. As respostas de exemplo da Steam e do IsThereAnyDeal foram escritas à mão a partir da documentação, não são capturas reais.
+
+## Fontes de dados e limites
+
+- **Steam:** endpoint público (não oficial) `appdetails` com `cc=br`, com retentativas de espera crescente.
+- **Epic e Nuuvem:** API oficial do IsThereAnyDeal, com `country=BR` e sem cupons.
+- Nenhum bloqueio anti-bot é contornado: se uma loja bloquear, ela fica de fora.
+- Só jogos da Steam podem ser acompanhados por enquanto; jogos exclusivos de outras lojas ainda não.
+- O "menor já visto" nos alertas vem do histórico que o bot gravou, então num jogo recém-adicionado ele é igual ao preço atual.
+
+## Segurança
+
+Token e chaves ficam só em variáveis de ambiente, nos Secrets do GitHub e nos secrets do Cloudflare. `.env` e `*.db` estão no `.gitignore`. O Worker rejeita requisições sem a assinatura do Discord, só responde no servidor autorizado e só deixa administradores usar `/configurar`. Os avisos marcam apenas os usuários que pediram (`allowed_mentions`).
+
+<!-- last-filter:manual-review:start -->
+## Limites e o que revisar manualmente
+
+As verificações automáticas (`security_scan`, `supply_chain`, `audit`) são heurísticas: acham erros comuns, mas não provam que o app é seguro. Antes de expor este projeto, teste na mão:
+
+- **Requisições feitas pelo servidor.** Em todo campo que faz o servidor buscar uma URL, tente `http://127.0.0.1:PORTA/`, `http://localhost/` e `http://169.254.169.254/`. Devem ser recusadas.
+- **Injeção.** Coloque `'`, `"` e `;` em todo campo de texto e parâmetro de URL; nada deve dar erro nem mudar o comportamento.
+- **Site no ar.** Depois de publicar, rode `last-filter probe https://seu-site --i-own-this` e confirme que `/.env`, `/.git`, `/docs` e consoles de debug não respondem.
+- **Dependências.** Rode `last-filter supply-chain . --osv` (envia nomes e versões dos pacotes ao OSV.dev) ou `pip-audit` / `npm audit` com frequência.
+
+Resultado automático: 0 alto(s), 0 médio(s), 2 baixo(s) quando esta seção foi gerada.
+
+Fora do alcance destas ferramentas: suas regras de negócio, configuração de serviços de terceiros (painel do banco, provedor de pagamento, permissões na nuvem) e tudo o que só aparece em execução com dados reais.
+<!-- last-filter:manual-review:end -->
+
+## Licença
+
+Ainda não definida.
