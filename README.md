@@ -12,6 +12,12 @@
 |---|---|
 | ![Alerta de preço do Balatro com capa, preço, desconto e menor já visto](docs/alerta.png) | ![Lista de comandos do Yasmani](docs/comandos.png) |
 
+## Teste o bot
+
+[![Entrar no servidor de demonstração](https://img.shields.io/badge/Discord-Servidor_de_demonstra%C3%A7%C3%A3o-5865F2?logo=discord&logoColor=white)](https://discord.gg/hgAf8Nqfa)
+
+O bot roda num servidor de demonstração. Entre pelo link acima, vá ao canal **#desejos** e use `/buscar`, `/acompanhar` e `/lista`. Os avisos de preço saem em **#promocoes**. O bot funciona em um servidor por vez; para rodar no seu, veja [Como rodar](#como-rodar).
+
 ## Funcionalidades
 
 - **Busca ao vivo no catálogo:** ao digitar o nome do jogo, o Discord sugere os resultados (via [IsThereAnyDeal](https://isthereanydeal.com)), não só uma lista fixa.
