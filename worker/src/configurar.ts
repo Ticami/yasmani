@@ -98,6 +98,14 @@ export async function configurarCanais(db: Db, cfg: BotCfg, guildId: string): Pr
     { id: cfg.botId, type: 1, allow: "3072" },
   ];
   const defs: { chave: string; nome: string; topic: string; overwrites: unknown[]; depois?: (id: string) => Promise<unknown> }[] = [
+    // O tutorial vem primeiro: os canais são criados nesta ordem, então ele fica no topo da categoria.
+    {
+      chave: "canal_tutorial",
+      nome: `📘${estilizar("Tutorial")}`,
+      topic: "Como usar o Yasmani, passo a passo. Só o bot escreve aqui.",
+      overwrites: soBot,
+      depois: (id) => api(cfg, "POST", `/channels/${id}/messages`, { embeds: [TUTORIAL] }),
+    },
     {
       chave: "canal_alertas",
       nome: `🤑${estilizar("Promoções")}`,
@@ -109,13 +117,6 @@ export async function configurarCanais(db: Db, cfg: BotCfg, guildId: string): Pr
       nome: `📍${estilizar("Desejos")}`,
       topic: "Use /acompanhar, /lista, /remover, /lojas e /buscar aqui.",
       overwrites: [],
-    },
-    {
-      chave: "canal_tutorial",
-      nome: `📘${estilizar("Tutorial")}`,
-      topic: "Como usar o Yasmani, passo a passo. Só o bot escreve aqui.",
-      overwrites: soBot,
-      depois: (id) => api(cfg, "POST", `/channels/${id}/messages`, { embeds: [TUTORIAL] }),
     },
   ];
 
@@ -150,5 +151,5 @@ export async function configurarCanais(db: Db, cfg: BotCfg, guildId: string): Pr
     await d.depois?.(canal.id);
     linhas.push(`• <#${canal.id}> criado.`);
   }
-  return `✅ Categoria **${NOME_CATEGORIA}** pronta, com os canais:\n${linhas.join("\n")}\nOs avisos de preço saem no canal de promoções, os comandos só funcionam no de desejos, e o tutorial fica fixo no último.`;
+  return `✅ Categoria **${NOME_CATEGORIA}** pronta, com os canais:\n${linhas.join("\n")}\nOs avisos de preço saem no canal de promoções, os comandos só funcionam no de desejos, e o tutorial fica fixo no primeiro.`;
 }

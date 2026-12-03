@@ -33,21 +33,24 @@ describe("/configurar", () => {
     let n = 0;
     const f = fakeFetch(() => ({ status: 201, json: { id: `10${++n}` } }), chamadas);
     const msg = await configurarCanais(db, { botToken: "tok", botId: "999", fetch: f }, "777");
-    expect(gravados).toEqual({ categoria: "101", canal_alertas: "102", canal_desejos: "103", canal_tutorial: "104" });
+    expect(gravados).toEqual({ categoria: "101", canal_tutorial: "102", canal_alertas: "104", canal_desejos: "105" });
     expect(chamadas[0].body).toEqual({ name: "Yasmani - Preços", type: 4 });
-    expect(chamadas.slice(1, 4).every((c) => c.body.parent_id === "101")).toBe(true);   // canais dentro da categoria
-    const promo = chamadas[1].body;
+    const criados = chamadas.filter((c) => c.method === "POST" && c.url.endsWith("/channels") && c.body.type === 0);
+    expect(criados.length).toBe(3);
+    expect(criados.every((c) => c.body.parent_id === "101")).toBe(true);   // canais dentro da categoria
+    expect(criados[0].body.name).toBe("📘" + estilizar("Tutorial"));   // o tutorial é criado primeiro, fica no topo
+    const promo = criados[1].body;
     expect(promo.name).toBe("🤑" + estilizar("Promoções"));
     expect(promo.permission_overwrites).toEqual([
       { id: "777", type: 0, deny: "2048" },
       { id: "999", type: 1, allow: "3072" },
     ]);
-    expect(chamadas[2].body.permission_overwrites).toEqual([]);
-    expect(chamadas[3].body.permission_overwrites).toEqual(promo.permission_overwrites);   // tutorial: só o bot escreve
-    const post = chamadas.find((c) => c.url.endsWith("/channels/104/messages"));
+    expect(criados[2].body.permission_overwrites).toEqual([]);
+    expect(criados[0].body.permission_overwrites).toEqual(promo.permission_overwrites);   // tutorial: só o bot escreve
+    const post = chamadas.find((c) => c.url.endsWith("/channels/102/messages"));
     expect(post.body.embeds[0].title).toContain("Como usar o Yasmani");
     expect(chamadas[0].auth).toBe("Bot tok");
-    expect(msg).toContain("<#102>");
+    expect(msg).toContain("<#104>");
   });
   it("rodar de novo não duplica canais que ainda existem", async () => {
     const { db, gravados } = fakeDb({ canal_alertas: "1", canal_desejos: "2", canal_tutorial: "3", categoria: "9" });
