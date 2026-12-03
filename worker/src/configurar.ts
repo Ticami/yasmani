@@ -32,6 +32,10 @@ export function estilizar(texto: string): string {
     .join("");
 }
 
+const NOME_CATEGORIA = "Yasmani - Preços";
+const SEM_PERMISSAO =
+  "O bot não tem a permissão **Gerenciar Canais**. Dê essa permissão ao cargo do bot (ou convide de novo com ela) e rode /configurar outra vez.";
+
 const COR = 0x00d68f; // verde-água, igual ao dos avisos
 
 /** Mensagem fixa do canal de tutorial. */
@@ -55,6 +59,27 @@ const TUTORIAL = {
   ],
 };
 
+/** Categoria que agrupa os canais do bot. Devolve o id, ou a mensagem de erro. */
+async function garantirCategoria(db: Db, cfg: BotCfg, guildId: string): Promise<{ id?: string; erro?: string }> {
+  const atual = await getConfig(db, "categoria");
+  if (atual) {
+    const r = await api(cfg, "GET", `/channels/${atual}`);
+    if (r.ok) {
+      const c = (await r.json()) as { guild_id?: string; type?: number };
+      if (c.guild_id === guildId && c.type === 4) return { id: atual };
+    }
+  }
+  const r = await api(cfg, "POST", `/guilds/${guildId}/channels`, { name: NOME_CATEGORIA, type: 4 });
+  if (r.status === 403) return { erro: SEM_PERMISSAO };
+  if (!r.ok) return { erro: `Não consegui criar a categoria (erro ${r.status}).` };
+  const c = (await r.json()) as { id: string };
+  await db.query(
+    "INSERT INTO config(chave, valor) VALUES ($1, $2) ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor",
+    ["categoria", c.id],
+  );
+  return { id: c.id };
+}
+
 /**
  * Cria (se ainda não existirem) os canais de promoções e de tutorial, onde só o bot escreve, e o de desejos, onde ficam
  * os comandos. Os ids ficam na tabela config. Rodar de novo não duplica nada.
@@ -62,6 +87,10 @@ const TUTORIAL = {
 export async function configurarCanais(db: Db, cfg: BotCfg, guildId: string): Promise<string> {
   if (!cfg.botToken || !cfg.botId) return "O Worker não tem DISCORD_BOT_TOKEN e DISCORD_APP_ID configurados.";
   await db.query("CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)", []);
+
+  const cat = await garantirCategoria(db, cfg, guildId);
+  if (!cat.id) return cat.erro!;
+  const categoria = cat.id;
 
   // @everyone sem enviar mensagens; o bot pode ver e enviar.
   const soBot = [
@@ -96,7 +125,10 @@ export async function configurarCanais(db: Db, cfg: BotCfg, guildId: string): Pr
     if (atual) {
       const r = await api(cfg, "GET", `/channels/${atual}`);
       // Só vale se o canal ainda existe E é deste servidor (a configuração pode ser de outro servidor).
-      if (r.ok && ((await r.json()) as { guild_id?: string }).guild_id === guildId) {
+      const c = r.ok ? ((await r.json()) as { guild_id?: string; parent_id?: string | null }) : null;
+      if (c && c.guild_id === guildId) {
+        // Canal já existe: só garante que está dentro da categoria.
+        if (c.parent_id !== categoria) await api(cfg, "PATCH", `/channels/${atual}`, { parent_id: categoria });
         linhas.push(`• <#${atual}> já existe.`);
         continue;
       }
@@ -105,11 +137,10 @@ export async function configurarCanais(db: Db, cfg: BotCfg, guildId: string): Pr
       name: d.nome,
       type: 0,
       topic: d.topic,
+      parent_id: categoria,
       permission_overwrites: d.overwrites,
     });
-    if (r.status === 403) {
-      return "O bot não tem a permissão **Gerenciar Canais**. Dê essa permissão ao cargo do bot (ou convide de novo com ela) e rode /configurar outra vez.";
-    }
+    if (r.status === 403) return SEM_PERMISSAO;
     if (!r.ok) return `Não consegui criar o canal ${d.nome} (erro ${r.status}).`;
     const canal = (await r.json()) as { id: string };
     await db.query(
@@ -119,5 +150,5 @@ export async function configurarCanais(db: Db, cfg: BotCfg, guildId: string): Pr
     await d.depois?.(canal.id);
     linhas.push(`• <#${canal.id}> criado.`);
   }
-  return `✅ Canais prontos:\n${linhas.join("\n")}\nOs avisos de preço saem no canal de promoções, os comandos só funcionam no de desejos, e o tutorial fica fixo no último.`;
+  return `✅ Categoria **${NOME_CATEGORIA}** pronta, com os canais:\n${linhas.join("\n")}\nOs avisos de preço saem no canal de promoções, os comandos só funcionam no de desejos, e o tutorial fica fixo no último.`;
 }
