@@ -47,7 +47,7 @@ describe("/configurar", () => {
   it("rodar de novo não duplica canais que ainda existem", async () => {
     const { db, gravados } = fakeDb({ canal_alertas: "1", canal_desejos: "2" });
     const chamadas: any[] = [];
-    const f = fakeFetch((m) => ({ status: m === "GET" ? 200 : 201, json: { id: "x" } }), chamadas);
+    const f = fakeFetch((m) => ({ status: m === "GET" ? 200 : 201, json: { id: "x", guild_id: "7" } }), chamadas);
     const msg = await configurarCanais(db, { botToken: "t", botId: "9", fetch: f }, "7");
     expect(chamadas.every((c) => c.method === "GET")).toBe(true);
     expect(gravados).toEqual({});
@@ -55,9 +55,15 @@ describe("/configurar", () => {
   });
   it("recria o canal que foi apagado", async () => {
     const { db, gravados } = fakeDb({ canal_alertas: "1", canal_desejos: "2" });
-    const f = fakeFetch((m, url) => (m === "GET" && url.endsWith("/1") ? { status: 404 } : m === "GET" ? { status: 200 } : { status: 201, json: { id: "55" } }));
+    const f = fakeFetch((m, url) => (m === "GET" && url.endsWith("/1") ? { status: 404 } : m === "GET" ? { status: 200, json: { guild_id: "7" } } : { status: 201, json: { id: "55" } }));
     await configurarCanais(db, { botToken: "t", botId: "9", fetch: f }, "7");
     expect(gravados).toEqual({ canal_alertas: "55" });
+  });
+  it("canal configurado em outro servidor é recriado neste", async () => {
+    const { db, gravados } = fakeDb({ canal_alertas: "1", canal_desejos: "2" });
+    const f = fakeFetch((m) => (m === "GET" ? { status: 200, json: { guild_id: "OUTRO" } } : { status: 201, json: { id: "88" } }));
+    await configurarCanais(db, { botToken: "t", botId: "9", fetch: f }, "7");
+    expect(gravados).toEqual({ canal_alertas: "88", canal_desejos: "88" });
   });
   it("sem permissão avisa o que fazer", async () => {
     const { db } = fakeDb();

@@ -53,7 +53,8 @@ export async function configurarCanais(db: Db, cfg: BotCfg, guildId: string): Pr
     const atual = await getConfig(db, d.chave);
     if (atual) {
       const r = await api(cfg, "GET", `/channels/${atual}`);
-      if (r.ok) {
+      // Só vale se o canal ainda existe E é deste servidor (a configuração pode ser de outro servidor).
+      if (r.ok && ((await r.json()) as { guild_id?: string }).guild_id === guildId) {
         linhas.push(`• <#${atual}> já existe.`);
         continue;
       }
