@@ -24,7 +24,7 @@ O bot roda num servidor de demonstração. Entre pelo link acima, vá ao canal *
 - **Preço-alvo com contexto:** as sugestões do campo de preço mostram o preço atual da Steam e o menor já registrado, com atalhos de 10%, 20%, 30% e 50% abaixo.
 - **Alerta só no cruzamento:** avisa quando o preço *passa* do valor acima do alvo para dentro dele, sem repetir aviso de um preço que já era bom. Há um anti-spam de 24 horas por jogo.
 - **Aviso num canal, com cartão:** capa do jogo, preço novo, preço anterior, desconto, loja e menor preço já visto. Quem está esperando o jogo é marcado; ninguém mais.
-- **Canais criados pelo bot:** `/configurar` cria `#promocoes` (só o bot escreve) e `#desejos` (onde ficam os comandos).
+- **Canais criados pelo bot:** `/configurar` cria o canal de promoções (só o bot escreve), o de desejos (onde ficam os comandos) e um de tutorial (só o bot escreve, com o passo a passo fixo).
 - **Limites para não custar nada:** 10 jogos por pessoa, 100 jogos diferentes no bot inteiro, e o bot responde só no servidor autorizado.
 
 ## Comandos
@@ -36,7 +36,7 @@ O bot roda num servidor de demonstração. Entre pelo link acima, vá ao canal *
 | `/lista` | Lista o que você acompanha |
 | `/remover [jogo]` | Remove um jogo; sem nome, abre uma lista para marcar vários |
 | `/lojas` | Escolhe de quais lojas receber alertas |
-| `/configurar` | (Admin) cria os canais de promoções e de desejos |
+| `/configurar` | (Admin) cria os canais de promoções, de desejos e de tutorial |
 
 ## Como funciona
 
